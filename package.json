@@ -16,7 +16,8 @@
     "src",
     "scripts",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "AGENTS.md"
   ],
   "main": "./src/index.ts",
   "exports": {
