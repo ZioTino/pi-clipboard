@@ -61,6 +61,21 @@ export function markerFor(index: number): string {
   return `[Image #${index}]`;
 }
 
+/**
+ * The number in a marker string: `"[Image #7]"` → `7`, or `undefined`.
+ *
+ * Markers are the only place the number is stored, so anything that wants to
+ * label an image with the same number uses this rather than its own position in
+ * a list — those two numbers diverge as soon as a second turn starts, which is
+ * exactly the bug this exists to prevent.
+ */
+export function markerNumber(marker: string): number | undefined {
+  const match = /^\[Image #(\d+)\]$/.exec(marker);
+  if (!match) return undefined;
+  const value = Number.parseInt(match[1] ?? "", 10);
+  return Number.isFinite(value) ? value : undefined;
+}
+
 const MARKER_PATTERN = /\[Image #(\d+)\]/g;
 
 /** All marker indices present in a draft, in order of appearance. */

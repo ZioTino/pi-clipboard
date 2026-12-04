@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { createPasteQueue, markerFor, markersIn } from "../src/queue.ts";
+import { createPasteQueue, markerFor, markerNumber, markersIn } from "../src/queue.ts";
+import { imageSummaryLines } from "../src/preview.ts";
 import type { ClipboardImage } from "../src/types.ts";
 
 /** A 1x1 PNG; small enough to inline and structurally valid (has an IHDR). */
@@ -113,4 +114,41 @@ test("an image without a readable PNG header still queues", () => {
   assert.equal(pending.width, undefined);
   assert.equal(pending.height, undefined);
   assert.equal(pending.mimeType, "image/jpeg");
+});
+
+test("marker numbers survive a round trip", () => {
+  assert.equal(markerNumber(markerFor(1)), 1);
+  assert.equal(markerNumber("[Image #7]"), 7);
+  assert.equal(markerNumber("[Image #12]"), 12);
+  assert.equal(markerNumber("no marker"), undefined);
+  assert.equal(markerNumber("[Image #]"), undefined);
+  assert.equal(markerNumber("[Image #1] trailing"), undefined, "must be the whole marker");
+});
+
+test("captions label images with their marker number, not their position", () => {
+  // Reported as the first issue against 0.0.1: in the second paste turn the
+  // draft read "[Image #3] [Image #4]" but the preview captioned them
+  // "image 1" and "image 2", because the caption used the array position.
+  const queue = createPasteQueue();
+  queue.add(image());
+  queue.add(image());
+  queue.drop(); // end of turn 1
+  const turn2a = queue.add(image());
+  const turn2b = queue.add(image());
+
+  const captions = imageSummaryLines([turn2a, turn2b]);
+  assert.match(captions[0] ?? "", /image 3 /, `expected #3, got: ${captions[0]}`);
+  assert.match(captions[1] ?? "", /image 4 /, `expected #4, got: ${captions[1]}`);
+  // And the marker printed next to each caption must agree with it.
+  assert.equal(markerNumber(turn2a.marker), 3);
+  assert.equal(markerNumber(turn2b.marker), 4);
+});
+
+test("a single image after other turns is labelled with its own number", () => {
+  const queue = createPasteQueue();
+  for (let i = 0; i < 5; i += 1) queue.add(image());
+  queue.drop();
+  const solo = queue.add(image());
+  assert.equal(markerNumber(solo.marker), 6);
+  assert.match(imageSummaryLines([solo])[0] ?? "", /image 6 /);
 });

@@ -30,6 +30,7 @@ export interface RendererTheme {
   bold?(text: string): string;
 }
 
+import { markerNumber } from "./queue.ts";
 import type { PendingImage } from "./types.ts";
 
 /** Custom entry type for the transcript preview. Namespaced to avoid collisions. */
@@ -78,16 +79,27 @@ export function terminalSupportsImages(): boolean {
 /**
  * A text description used when inline images are off or unsupported.
  *
- * Kept to one line: `Image 1 · 1920×1080 · Windows clipboard`. On a supported
+ * Kept to one line: `Image 7 · 1920×1080 · Windows clipboard`. On a supported
  * terminal this is the caption above the picture, so the wording is the same in
  * both cases and a screenshot/screen-reader user gets a consistent answer.
+ *
+ * The number comes from the image's own marker, never from its position in the
+ * list. Positioning and numbering diverge the moment a session has more than
+ * one paste turn: in the second turn the array holds two images but the markers
+ * read `[Image #3]` and `[Image #4]`, so a positional caption labelled them
+ * "image 1" and "image 2" directly above markers saying `#3` and `#4` (reported
+ * as the first issue against 0.0.1). The marker is the identifier the text and
+ * the transcript use, so it is the one the preview must show.
  */
 export function imageSummaryLines(images: readonly PendingImage[], prefix = "Pasted"): string[] {
-  return images.map((image, position) => {
-    const index = position + 1;
+  return images.map((image) => {
+    const number = markerNumber(image.marker);
+    // Fall back to the marker text itself rather than a position: a marker this
+    // build cannot parse is still more useful than a number that is wrong.
+    const label = number !== undefined ? String(number) : image.marker;
     const dimensions = image.width && image.height ? ` · ${image.width}×${image.height}` : "";
     const source = SOURCE_LABELS[image.source] ?? image.source;
-    return `${prefix} image ${index}${dimensions} · ${source}`;
+    return `${prefix} image ${label}${dimensions} · ${source}`;
   });
 }
 

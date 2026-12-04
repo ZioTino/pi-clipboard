@@ -1,6 +1,6 @@
 {
   "name": "pi-clipboard",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Native clipboard image paste for the pi coding agent: Windows clipboard (WSL bridge) with history, xclip/xsel/wl-paste on Linux, native on macOS/Windows. Attaches real images with an inline preview.",
   "type": "module",
   "license": "MIT",
