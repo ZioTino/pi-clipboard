@@ -1,0 +1,54 @@
+{
+  "name": "pi-clipboard",
+  "version": "0.0.1",
+  "description": "Native clipboard image paste for the pi coding agent: Windows clipboard (WSL bridge) with history, xclip/xsel/wl-paste on Linux, native on macOS/Windows. Attaches real images with an inline preview.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "clipboard",
+    "paste",
+    "wsl",
+    "image"
+  ],
+  "files": [
+    "src",
+    "scripts",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./settings": "./src/settings.ts"
+  },
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.6.0",
+    "@earendil-works/pi-tui": ">=1.6.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-tui": "1.8.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZioTino/pi-clipboard.git"
+  },
+  "homepage": "https://github.com/ZioTino/pi-clipboard",
+  "bugs": {
+    "url": "https://github.com/ZioTino/pi-clipboard/issues"
+  },
+  "author": "ZioTino"
+}

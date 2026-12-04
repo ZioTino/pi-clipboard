@@ -1,0 +1,118 @@
+/**
+ * Settings, stored in pi's user settings file under a single namespace.
+ *
+ * Reading pi's own settings object is not exposed to extensions, so this keeps
+ * its own file at `<agent-dir>/pi-clipboard.json`. One file, one namespace, no
+ * merging into pi's settings: an extension that writes into another tool's
+ * config is a support burden, and `pi config` cannot validate unknown keys.
+ *
+ * Reads happen per paste, not once at startup, because the point of a setting
+ * is that changing it takes effect. The file is tiny and read from the page
+ * cache after the first paste.
+ */
+
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+export interface ClipboardSettings {
+  /**
+   * Paste images as attachments instead of inserting a temporary file path.
+   *
+   * pi's built-in behaviour is to write the image to `$TMPDIR` and insert the
+   * *path* (`handleClipboardPaste`, interactive-mode.js:2700), which makes the
+   * model read the file back. Attaching the bytes directly is better for every
+   * model that accepts images, but it is a behaviour change, so it is a
+   * setting.
+   */
+  attachImages: boolean;
+  /**
+   * Show a preview of a pasted image in the transcript after submitting.
+   *
+   * The attachment itself is invisible in the user message — pi renders the
+   * text of a user message and not its images — so without this the user gets
+   * no confirmation that the image was attached at all.
+   */
+  preview: boolean;
+  /**
+   * Controls for editing the inline preview.
+   *
+   * `false` is the escape hatch for terminals where the graphics protocol
+   * interacts badly with the transcript (a known Kitty/Yazi class of bug): the
+   * attachment still happens, only the picture is hidden.
+   */
+  inlinePreview: boolean;
+  /**
+   * Open the Windows clipboard history picker on a keybinding.
+   *
+   * Only meaningful on WSL; the command reports that on other platforms rather
+   * than silently doing nothing.
+   */
+  history: boolean;
+  /** Claim ctrl+v from pi's own paste action. */
+  claimPasteKey: boolean;
+}
+
+const DEFAULTS: ClipboardSettings = {
+  attachImages: true,
+  preview: true,
+  inlinePreview: true,
+  history: true,
+  claimPasteKey: true,
+};
+
+export function agentDir(): string {
+  return process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
+}
+
+export function settingsPath(): string {
+  return join(agentDir(), "pi-clipboard.json");
+}
+
+/**
+ * Read the settings, layered over the defaults.
+ *
+ * A missing or malformed file yields the defaults rather than an error: this is
+ * read on the paste path, and a paste must not fail because a JSON file has a
+ * trailing comma. Unknown keys are ignored, which also makes an older pi
+ * tolerate a newer file.
+ */
+export function loadSettings(path = settingsPath()): ClipboardSettings {
+  let parsed: unknown;
+  try {
+    if (!existsSync(path)) return { ...DEFAULTS };
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return { ...DEFAULTS };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ...DEFAULTS };
+  const record = parsed as Record<string, unknown>;
+  const merged: ClipboardSettings = { ...DEFAULTS };
+  for (const key of Object.keys(DEFAULTS) as Array<keyof ClipboardSettings>) {
+    const value = record[key];
+    if (typeof value === "boolean") merged[key] = value;
+  }
+  return merged;
+}
+
+/** Write the settings atomically, so a crash mid-write cannot leave invalid JSON. */
+export function saveSettings(settings: ClipboardSettings, path = settingsPath()): void {
+  const directory = dirname(path);
+  if (!existsSync(directory)) mkdirSync(directory, { recursive: true });
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`, "utf8");
+  renameSync(temporary, path);
+}
+
+/** Flip one boolean setting and persist the result. */
+export function updateSetting<K extends keyof ClipboardSettings>(
+  key: K,
+  value: ClipboardSettings[K],
+  path = settingsPath(),
+): ClipboardSettings {
+  const next = { ...loadSettings(path), [key]: value };
+  saveSettings(next, path);
+  return next;
+}
+
+export { DEFAULTS as DEFAULT_SETTINGS };
