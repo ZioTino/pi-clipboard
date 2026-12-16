@@ -101,6 +101,14 @@ interface SessionState {
   removeChangeListener: (() => void) | null;
   /** Marker text last seen in the draft, used to detect marker removal by hand. */
   lastDraft: string;
+  /**
+   * The TUI the preview widget factory was last handed.
+   *
+   * The renderer mode lives on it, and that is what decides whether a mouse
+   * click can reach the preview at all. Kept here because the doctor command
+   * needs to report it and has no other way to reach the renderer.
+   */
+  lastTui: unknown;
 }
 
 function environmentNow(): Environment {
@@ -194,6 +202,58 @@ function showProgress(ctx: ExtensionContext, progress: PasteProgress): void {
   }
 }
 
+/**
+ * Push the current `mirrorClipboard` setting into the resident host.
+ *
+ * Called at session start and whenever the setting is flipped. Silent on every
+ * failure: a host that cannot toggle the watcher (an old binary, a machine
+ * where the compiled host did not build) simply does not mirror, and the paste
+ * path is unaffected.
+ */
+async function applyMirrorSetting(windows: WindowsBridge | undefined): Promise<void> {
+  if (!windows) return;
+  try {
+    await windows.setMirror(loadSettings().mirrorClipboard);
+  } catch {
+    // The watcher is optional.
+  }
+}
+
+/**
+ * Show a short-lived message in the footer instead of the chat log.
+ *
+ * `ctx.ui.notify(message, "info")` calls pi's `showStatus`, which appends a
+ * permanent line to the chat container — so "Removed [Image #1]." stayed in the
+ * transcript forever and every removal added another one (the reported bug).
+ * The footer status slot is the right place for something that describes a
+ * moment rather than a fact: `setStatus(key, ...)` replaces its own content and
+ * is cleared by the caller.
+ *
+ * Cleared on a timer, and by the next paste (see {@link pasteStatus}), so two
+ * messages cannot overlap. The timer is `unref`'d: a forgotten status must
+ * never hold pi's event loop open.
+ */
+function flashStatus(ctx: ExtensionContext, text: string, ms = 2_500): void {
+  try {
+    ctx.ui.setStatus(STATUS_KEY, text);
+  } catch {
+    return;
+  }
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    flashTimer = null;
+    try {
+      ctx.ui.setStatus(STATUS_KEY, undefined);
+    } catch {
+      // Nothing to clear.
+    }
+  }, ms);
+  flashTimer.unref?.();
+}
+
+/** The pending auto-clear of a {@link flashStatus} message. */
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
+
 /** Remove the in-flight widget. Idempotent. */
 function clearProgress(ctx: ExtensionContext, _state: SessionState): void {
   try {
@@ -241,7 +301,9 @@ async function applyPayload(state: SessionState, ctx: ExtensionContext, payload:
       ctx.ui.pasteToEditor(`${pending.marker} `);
       refreshPreviewWidget(state, ctx);
       const dimensions = pending.width && pending.height ? ` ${pending.width}×${pending.height}` : "";
-      ctx.ui.setStatus(STATUS_KEY, `pasted${dimensions}`);
+      // Clears any "removed [Image #n]" left over from a previous removal, so
+      // the footer always describes the most recent action.
+      flashStatus(ctx, `pasted${dimensions}`, 4_000);
       return;
     }
     case "files": {
@@ -308,15 +370,95 @@ function refreshPreviewWidget(state: SessionState, ctx: ExtensionContext): void 
   }
   ctx.ui.setWidget(
     PREVIEW_WIDGET_KEY,
-    (tui, theme) =>
-      createImagePreview(images, theme, {
-        inline: settings.inlinePreview,
-        maxWidthCells: 44,
-        title: images.length === 1 ? "Image ready to send" : `${images.length} images ready to send`,
-        removeHint: "delete the marker in the draft, or /paste-remove <n>",
-      }) ?? { render: () => [], invalidate: () => {} },
+    (tui, theme) => {
+      state.lastTui = tui;
+      // Mouse reporting is only enabled by the fullscreen renderer
+      // (`TuiAltScreen` writes the 1000/1002/1003/1006 sequences on start;
+      // `TuiMainScreen` never does), so a click can only reach a widget there.
+      // The hint names the click only when a click can happen; in the regular
+      // renderer it would be a promise the terminal cannot keep. The mode is
+      // read from the TUI the factory is handed, never cached: pi can switch
+      // renderers, and this factory runs again whenever the widget is rebuilt.
+      const clickable = mouseIsAvailable(tui);
+      return (
+        createImagePreview(images, theme, {
+          inline: settings.inlinePreview,
+          maxWidthCells: 44,
+          title: images.length === 1 ? "Image ready to send" : `${images.length} images ready to send`,
+          removeHint: clickable
+            ? "right click on the image to remove"
+            : "delete the marker in the draft, or /paste-remove <n>",
+          onRemove: clickable ? (image) => removePendingImage(state, ctx, image) : undefined,
+        }) ?? { render: () => [], invalidate: () => {} }
+      );
+    },
     { placement: "aboveEditor" },
   );
+}
+
+/**
+ * The key that actually reaches this extension, given the terminal.
+ *
+ * `app.clipboard.pasteImage` is bound to both `ctrl+v` and `alt+v` on Windows
+ * and WSL (`keybindings.js:63`). The problem is upstream of the keybinding:
+ * terminals that map `ctrl+v` to their own paste action consume the key, and no
+ * byte ever arrives — Windows Terminal does this by default, and the binding
+ * lives in its `settings.json`. Measured against this machine's config, which
+ * contains `{"id":"User.paste","keys":"ctrl+v"}`. Nothing in the extension can
+ * change that, so the useful thing is to say which key works.
+ *
+ * `WT_SESSION` is the reliable marker for "running under Windows Terminal",
+ * including when it hosts a distribution that also sets `TERM_PROGRAM`.
+ */
+export function pasteKeyHint(env: NodeJS.ProcessEnv = process.env): string {
+  const windowsTerminal = Boolean(env.WT_SESSION);
+  const wezterm = (env.TERM_PROGRAM ?? "").toLowerCase() === "wezterm" || Boolean(env.WEZTERM_PANE);
+  if (windowsTerminal) {
+    return "alt+v (Windows Terminal takes ctrl+v for its own paste; also /paste)";
+  }
+  if (wezterm) {
+    return "ctrl+v (or alt+v; /paste works too)";
+  }
+  return "ctrl+v (alt+v and /paste also work)";
+}
+
+/**
+ * Whether the renderer currently draws widgets that can receive mouse input.
+ *
+ * `TuiAltScreen.mode` is `"fullscreen"` and `TuiMainScreen.mode` is
+ * `"regular"`; both expose it as a readonly property of `TUI`. Structural
+ * access rather than an `instanceof`: the TUI object pi hands to a widget
+ * factory comes from pi's own pi-tui copy, which is not the same module
+ * instance an extension sees.
+ */
+export function mouseIsAvailable(tui: unknown): boolean {
+  const mode = (tui as { mode?: unknown } | null)?.mode;
+  return mode === "fullscreen";
+}
+
+/**
+ * Remove one queued image by id, taking its marker out of the draft.
+ *
+ * Shared by the `✕` click and by `/paste-remove`, so both routes leave the
+ * editor and the queue in exactly the same state. The draft is only rewritten
+ * when the marker is still in it: clicking `✕` on an image whose marker the
+ * user already deleted must not touch the text.
+ */
+function removePendingImage(state: SessionState, ctx: ExtensionContext, image: PendingImage): void {
+  state.queue.drop([image.id]);
+  const draft = ctx.ui.getEditorText();
+  const next = removeMarkerFromText(draft, image.marker);
+  if (next !== null) {
+    state.lastDraft = next;
+    ctx.ui.setEditorText(next);
+  }
+  refreshPreviewWidget(state, ctx);
+  // After the refresh, deliberately: removing the last image empties the queue
+  // and `refreshPreviewWidget` clears the status along with the widget, so the
+  // confirmation would be wiped if it were written first. The footer is used
+  // rather than `notify` because an info notification lands in the chat log
+  // and would stay there for the rest of the session. See `flashStatus`.
+  flashStatus(ctx, `removed ${image.marker}`);
 }
 
 /**
@@ -683,6 +825,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
     removeTerminalListener: null,
     removeChangeListener: null,
     lastDraft: "",
+    lastTui: null,
   };
 
   // The Windows bridge is created once per process: the daemon is expensive to
@@ -725,7 +868,9 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
     // Warm the daemon in the background so the first paste is instant. Failure
     // is silent: the paste path reports the real error if there is one.
     if (plan.order[0] === "windows-bridge" && windows) {
-      void windows.warm();
+      // The mirror setting is pushed once the host is up; both are background
+      // work, and a failure here must not delay `session_start`.
+      void windows.warm().then(() => applyMirrorSetting(windows));
     }
 
     installPasteKey(state, ctx, readers);
@@ -801,7 +946,9 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         state.lastDraft = next;
         ctx.ui.setEditorText(next);
         refreshPreviewWidget(state, ctx);
-        ctx.ui.notify(`Removed ${pending.length} pasted image${pending.length === 1 ? "" : "s"}.`, "info");
+        // The footer for the same reason as a single removal: an info
+        // notification would add a permanent line to the chat transcript.
+        flashStatus(ctx, `removed ${pending.length} pasted image${pending.length === 1 ? "" : "s"}`);
         return;
       }
 
@@ -812,16 +959,8 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
       }
       const target = pending[position - 1];
       if (!target) return;
-
-      const draft = ctx.ui.getEditorText();
-      const next = removeMarkerFromText(draft, target.marker);
-      state.queue.drop([target.id]);
-      if (next !== null) {
-        state.lastDraft = next;
-        ctx.ui.setEditorText(next);
-      }
-      refreshPreviewWidget(state, ctx);
-      ctx.ui.notify(`Removed ${target.marker}.`, "info");
+      // Same code path as the `✕` click: one removal behaviour, two triggers.
+      removePendingImage(state, ctx, target);
     },
   });
 
@@ -842,7 +981,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         ctx.ui.notify(
           [
             `pi-clipboard: ${plan.description}`,
-            `attachImages=${current.attachImages} preview=${current.preview} inlinePreview=${current.inlinePreview} history=${current.history} claimPasteKey=${current.claimPasteKey}`,
+            `attachImages=${current.attachImages} preview=${current.preview} inlinePreview=${current.inlinePreview} history=${current.history} claimPasteKey=${current.claimPasteKey} mirrorClipboard=${current.mirrorClipboard}`,
             "Change with: /clipboard attachImages=false",
           ].join("\n"),
           "info",
@@ -850,7 +989,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         return;
       }
       const [key, rawValue] = argument.split(/[= ]/, 2);
-      const known = ["attachImages", "preview", "inlinePreview", "history", "claimPasteKey"] as const;
+      const known = ["attachImages", "preview", "inlinePreview", "history", "claimPasteKey", "mirrorClipboard"] as const;
       if (!key || !known.includes(key as (typeof known)[number])) {
         ctx.ui.notify(`Unknown setting. Known: ${known.join(", ")}`, "warning");
         return;
@@ -860,6 +999,19 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         return;
       }
       updateSetting(key as (typeof known)[number], rawValue === "true");
+      if (key === "mirrorClipboard") {
+        // Takes effect immediately: the watcher lives in the resident host, so
+        // a protocol command is enough and no restart is needed. Saying so
+        // matters, because every other key here needs a /reload.
+        await applyMirrorSetting(windows);
+        ctx.ui.notify(
+          `mirrorClipboard is now ${rawValue} — applied to the running host.${
+            loadSettings().mirrorClipboard && !windows ? " (no Windows bridge on this machine)" : ""
+          }`,
+          "info",
+        );
+        return;
+      }
       ctx.ui.notify(`${key} is now ${rawValue}. Run /reload to reinstall the paste key.`, "info");
     },
   });
@@ -873,12 +1025,25 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
       lines.push(`Backend order: ${plan.order.join(" → ")}`);
       lines.push(`Clipboard history: ${plan.history ? "available" : "not available"}`);
       lines.push(`Inline images: ${terminalSupportsImages() ? "yes" : "no (text previews)"}`);
+      lines.push(
+        `Preview clicks: ${
+          mouseIsAvailable(state.lastTui)
+            ? "yes (right click removes)"
+            : "no (needs fullscreen mode and a pasted image)"
+        }`,
+      );
+      lines.push(`Paste key: ${pasteKeyHint()}`);
       if (process.platform === "linux") {
         for (const tool of ["wl-paste", "xclip", "xsel", "xdotool"]) {
           lines.push(`${tool}: ${(await commandExists(tool)) ? "found" : "missing"}`);
         }
       }
       if (windows) {
+        // Which host answered is the difference between a 0.4 s and a 2 s
+        // first paste, and it is the first thing to check when the compiled
+        // host was expected but PowerShell is in use.
+        const daemon = (windows as { host?: () => string | null }).host?.() ?? null;
+        lines.push(`Host: ${daemon ?? "not started"}${daemon === "powershell" ? " (compiled host unavailable)" : ""}`);
         try {
           const history = await (readers.history ?? readClipboardHistory)({
             environment,
@@ -888,6 +1053,11 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         } catch (error) {
           lines.push(`History: ${error instanceof Error ? error.message : String(error)}`);
         }
+        lines.push(
+          `History mirror: ${loadSettings().mirrorClipboard ? "on" : "off"}${
+            daemon === "powershell" ? " (needs the compiled host)" : ""
+          }`,
+        );
       }
       ctx.ui.notify(lines.join("\n"), "info");
     },

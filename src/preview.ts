@@ -15,8 +15,8 @@
  *   stays out of the LLM context.
  */
 
-import { Container, Image, Spacer, Text, getCapabilities } from "@earendil-works/pi-tui";
-import type { Component } from "@earendil-works/pi-tui";
+import { Container, Image, MouseRegion, Spacer, Text, getCapabilities } from "@earendil-works/pi-tui";
+import type { Component, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 /**
  * The theme pi hands to renderers: `fg`/`bg`/`bold`/`dim` over a colour name.
@@ -114,6 +114,23 @@ export interface PreviewOptions {
    * above the editor says so on its own.
    */
   removeHint?: string;
+  /**
+   * Called when the user right-clicks an image.
+   *
+   * Right click, not left: the widget sits directly above the editor and a
+   * left click is how you place the cursor, select text, or hit "paste" in the
+   * renderer's own right-click menu. Removing on a left click made an
+   * accidental deletion far too easy (reported after the first version shipped
+   * with a `✕`). A right click on a picture is not an existing gesture here, so
+   * it is free to mean "remove".
+   *
+   * Mouse input only reaches a component in fullscreen mode: pi's regular
+   * renderer does not enable mouse reporting at all, so a widget there never
+   * sees a click. The hint therefore still names the keyboard route, and this
+   * callback is an additional affordance rather than the only way to remove an
+   * image.
+   */
+  onRemove?: (image: PendingImage) => void;
 }
 
 /**
@@ -151,24 +168,56 @@ export function createImagePreview(
     // screenshot or which image to remove.
     const summary = summaries[position]?.trim() ?? "";
     const marker = theme.fg("dim", image.marker);
-    if (summary) {
-      container.addChild(new Text(`${marker} ${theme.fg("dim", summary)}`, 0, 0));
-    }
+    const caption = summary ? `${marker} ${theme.fg("dim", summary)}` : marker;
+    // Right-clicking the caption works too, so the whole row is a target and
+    // the user does not have to hit the picture itself.
+    container.addChild(
+      options.onRemove
+        ? rightClickToRemove(new Text(caption, 0, 0), () => options.onRemove?.(image))
+        : new Text(caption, 0, 0),
+    );
     if (showPictures) {
-      container.addChild(
-        new Image(
-          image.base64,
-          image.mimeType,
-          { fallbackColor: (text: string) => theme.fg("dim", text) },
-          {
-            maxWidthCells: options.maxWidthCells ?? 48,
-            filename: image.marker,
-          },
-        ),
+      const picture = new Image(
+        image.base64,
+        image.mimeType,
+        { fallbackColor: (text: string) => theme.fg("dim", text) },
+        {
+          maxWidthCells: options.maxWidthCells ?? 48,
+          filename: image.marker,
+        },
       );
+      container.addChild(options.onRemove ? rightClickToRemove(picture, () => options.onRemove?.(image)) : picture);
     }
   }
   return container;
+}
+
+/**
+ * Wrap a component so a right click anywhere in it runs {@link onRemove}.
+ *
+ * **The press has to be claimed, not just the click.** pi-tui only synthesizes
+ * a `click` for a press it has already dispatched to a component: a right-button
+ * press that nothing handled falls through to `handleRightClickPaste` (the
+ * renderer's own "paste text on right click" for Windows) and no click is ever
+ * produced. Returning `handled` for the press is what puts this component into
+ * the renderer's `mousePressTarget`, so the matching release produces the click
+ * that arrives below.
+ *
+ * Left-button events are never touched: they place the cursor in the editor and
+ * start a text selection over the transcript, and swallowing them would make the
+ * preview a dead zone. Presses, drags and wheel events for other buttons keep
+ * their normal behaviour too, so the wheel still scrolls the transcript.
+ */
+function rightClickToRemove(component: Component, onRemove: () => void): Component {
+  return new MouseRegion(component, (event: TuiMouseEvent): TuiMouseEventResult | undefined => {
+    if (event.button !== "right") return undefined;
+    if (event.type === "press") return { handled: true };
+    if (event.type === "click") {
+      onRemove();
+      return { handled: true };
+    }
+    return undefined;
+  });
 }
 
 /**

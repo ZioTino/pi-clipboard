@@ -51,6 +51,28 @@ export interface ClipboardSettings {
   history: boolean;
   /** Claim ctrl+v from pi's own paste action. */
   claimPasteKey: boolean;
+  /**
+   * Re-publish WSL clipboard changes so the Windows clipboard history records
+   * them.
+   *
+   * WSLg relays a copy from Linux to Windows with the
+   * `CanIncludeInClipboardHistory` format set to 0 — Windows' own "keep this
+   * out of Win+V" flag — so nothing copied inside WSL normally reaches the
+   * history. Measured: `xsel --clipboard --input` produces
+   * `UnicodeText|CanIncludeInClipboardHistory|CanUploadToCloudClipboard` with
+   * the flag reading `00000000`, and the entry never appears; the same text
+   * written by a Windows process (`Set-Clipboard`) has no flag format and is
+   * recorded. A resident Windows host re-publishing the same content fixes
+   * that, which is what makes ctrl+x copies in pi show up in Win+V.
+   *
+   * On by default because the symptom it fixes — "copied something, it never
+   * shows up in the history" — looks like a bug in the clipboard manager.
+   * Turning it off is for the security-conscious: re-publishing makes a copy
+   * *the user made in WSL* visible to the history, which is what a Windows copy
+   * of the same text would do anyway, but a strict reading of "nothing leaves
+   * this machine's Linux side" would want the flag at 0.
+   */
+  mirrorClipboard: boolean;
 }
 
 const DEFAULTS: ClipboardSettings = {
@@ -59,6 +81,7 @@ const DEFAULTS: ClipboardSettings = {
   inlinePreview: true,
   history: true,
   claimPasteKey: true,
+  mirrorClipboard: true,
 };
 
 export function agentDir(): string {

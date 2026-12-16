@@ -249,6 +249,18 @@ while ($true) {
         if ($null -eq $png) { Send 'NONE' } else { Send-Ok ('image ' + $png) }
       }
 
+      # The clipboard-history mirror is only implemented in the compiled host
+      # (scripts/clipboard-daemon.cs). A PowerShell scriptblock timer does not
+      # run while the main thread is blocked in ReadLine — it needs a runspace
+      # the sleeping thread cannot give it (measured: zero ticks) — and the
+      # watcher has to work precisely while this process is idle waiting for
+      # the next paste. Reporting it as unsupported is honest: copying inside
+      # WSL then simply does not appear in Win+V, which is the behaviour before
+      # the mirror existed.
+      'MIRROR' {
+        Send-Unavailable 'the clipboard-history mirror needs the compiled host'
+      }
+
       'SHUTDOWN' {
         break
       }

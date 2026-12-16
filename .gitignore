@@ -1,2 +1,7 @@
 node_modules/
 *.tmp
+# Build artifacts of the compiled Windows host. It is built into the Windows
+# temp directory, never into the checkout, but a manual `csc` run should not
+# end up in a commit either.
+*.exe
+*.stamp

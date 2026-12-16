@@ -23,8 +23,18 @@ export interface WindowsBridge {
   paste(): Promise<ClipboardPayload | null>;
   history(): Promise<HistoryEntry[]>;
   historyPick(index: number): Promise<ClipboardPayload | null>;
+  /**
+   * Turn the clipboard-history watcher on or off in the resident host.
+   *
+   * Resolves to whether the host accepted it. A host that predates the command
+   * answers `ERR unknown command: MIRROR`, which is reported rather than
+   * thrown: the setting is a convenience and must not break a paste.
+   */
+  setMirror(enabled: boolean): Promise<boolean>;
   /** Start the process ahead of the first paste. Never throws. */
   warm(): Promise<void>;
+  /** Which host answered, for `/clipboard-doctor`. Null before the first start. */
+  host(): "compiled" | "powershell" | null;
   dispose(): void;
 }
 
@@ -122,6 +132,17 @@ export function createWindowsBridge(options: WindowsBridgeOptions = {}): Windows
       return payload;
     },
 
+    async setMirror(enabled: boolean) {
+      try {
+        const response = await daemon.request(`MIRROR ${enabled ? "ON" : "OFF"}`);
+        // The host answers `OK <b64>` with `on`/`off`, which `request`
+        // decodes for every command.
+        return response === "on" || response === "off";
+      } catch {
+        return false;
+      }
+    },
+
     async warm() {
       // The first paste should not pay the 1.5 s process start. This is
       // fire-and-forget: a failure here is retried by the paste that needs it,
@@ -131,6 +152,10 @@ export function createWindowsBridge(options: WindowsBridgeOptions = {}): Windows
       } catch {
         // Deliberately swallowed; the paste path reports the real error.
       }
+    },
+
+    host() {
+      return (daemon as { host?: "compiled" | "powershell" | null }).host ?? null;
     },
 
     dispose() {

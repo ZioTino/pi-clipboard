@@ -26,7 +26,7 @@ pi's own built-in paste has the same limit: `readClipboardImage` in `utils/clipb
 
 | Platform | Image source | Notes |
 |---|---|---|
-| **WSL** | resident PowerShell daemon → Windows clipboard (WinForms) | sees every screenshot, browser copy, snipping-tool capture; also reads **Windows clipboard history** |
+| **WSL** | resident Windows host → Windows clipboard (WinForms) | sees every screenshot, browser copy, snipping-tool capture; reads **Windows clipboard history**, and mirrors WSL copies into it |
 | **Windows** | pi-tui native helper | |
 | **macOS** | pi-tui native helper, `osascript`/`pbpaste` fallback | |
 | **Linux / Wayland** | `wl-paste` → `xclip` → `xsel` → native | |
@@ -48,21 +48,25 @@ If a backend hangs, the line says so and names the cause instead of spinning for
 Then a marker in the editor, a live preview above it, and the real dimensions:
 
 ```
-Image ready to send  — delete the marker in the draft, or /paste-remove <n>
+Image ready to send  — right click on the image to remove
 [Image #1]  128×96 · Windows clipboard
 ──────────────────────────────────────────
 [Image #1] 
 ```
+
+**Right-click the image (or its caption) to drop it.** There is no `✕` button to aim for, and left click is deliberately not a removal gesture: the preview sits directly above the editor, where a left click is how you place the cursor or start a selection. Mouse input only reaches a widget in pi's fullscreen renderer; in regular mode the hint names the keyboard route (`delete the marker in the draft, or /paste-remove <n>`) instead.
+
+Removal confirmation is a short footer message (`removed [Image #1]`) rather than a chat notification: it clears itself after a moment, and pasting another image replaces it immediately. It never enters the transcript.
 
 On submit, the marker is replaced by an actual image block in the message, and a transcript entry keeps the picture visible — pi renders a user message as text only, so otherwise there is no confirmation the model ever got it.
 
 ## Install
 
 ```bash
-pi install git:github.com/ZioTino/pi-clipboard@v0.0.1
+pi install git:github.com/ZioTino/pi-clipboard@v0.0.2
 ```
 
-Or from a local checkout while hacking on it:
+Or from a local checkout — required for the changes in this document that are newer than the last tag:
 
 ```bash
 pi install ~/projects/pi-clipboard
@@ -70,7 +74,7 @@ pi install ~/projects/pi-clipboard
 
 Requirements:
 
-- **WSL**: nothing. The extension starts its own PowerShell process.
+- **WSL**: nothing. The extension starts its own resident Windows host. On first use it compiles a small C# helper with the `csc.exe` that ships inside .NET Framework — about 2 s once, then ~0.4–0.7 s per start instead of PowerShell's 1.5–3.3 s. If the compiler is missing or refuses to run, it falls back to PowerShell automatically.
 - **Linux**: `xclip` or `xsel` for X11, `wl-clipboard` for Wayland. Images need `xclip` or `wl-paste`; `xsel` is text-only (it has no `--target`).
 - **macOS**: nothing.
 
@@ -80,12 +84,83 @@ Check what was detected:
 /clipboard-doctor
 ```
 
+On WSL with the compiled host (sample output):
+
 ```
 Platform: Windows clipboard (WSL bridge)
 Backend order: windows-bridge → wl-paste → xclip → xsel
 Clipboard history: available
 Inline images: yes
+Preview clicks: no (needs fullscreen mode and a pasted image)
+Paste key: alt+v (Windows Terminal takes ctrl+v for its own paste; also /paste)
+wl-paste: missing
+xclip: missing
+xsel: found
+xdotool: missing
+Host: compiled
+History entries: 25
+History mirror: on
 ```
+
+`Host:` is `compiled` when the fast helper answered, or `powershell (compiled host unavailable)` when the fallback is in use. `Preview clicks:` turns to `yes (right click removes)` once an image has been pasted in fullscreen mode, because the renderer mode is only known once a preview widget exists.
+
+## If the paste key does nothing — Windows Terminal and `ctrl+v`
+
+Some terminals consume the paste key before the application sees it. **Windows Terminal does this for `ctrl+v` by default**, and the default cannot be overridden by the application: the terminal acts on the key itself and no byte reaches the pty, so pi's `app.clipboard.pasteImage` never fires. This is a terminal setting, not an extension bug — pi's own paste has the same limitation, and the upstream tracking issue is [microsoft/terminal#16280](https://github.com/microsoft/terminal/issues/16280) ("regardless of any mode settings ctrl+v is always processed by terminal rather than passing it to the app").
+
+A user profile can also bind it explicitly. A typical Windows Terminal `settings.json` contains:
+
+```json
+{ "id": "User.paste", "keys": "ctrl+v" }
+```
+
+Measured consequence: `ctrl+v` in Windows Terminal pastes text at the terminal level and the app gets nothing. On WSL, pi binds the paste action to **both `alt+v` and `ctrl+v`** (`keybindings.js` uses the Windows key set whenever `isWSL()` is true).
+
+### Quick fix (recommended): use `alt+v`
+
+Nothing to configure. In Windows Terminal on WSL, press **`alt+v`** to paste. `/paste` always works too, and `/clipboard-doctor` prints the key to try for the terminal it detects:
+
+```
+Paste key: alt+v (Windows Terminal takes ctrl+v for its own paste; also /paste)
+```
+
+Under a terminal that does not steal the key (WezTerm, etc.) the hint stays `ctrl+v (or alt+v; /paste works too)`.
+
+### If you want `ctrl+v` back in Windows Terminal
+
+Two things claim `ctrl+v` on that machine:
+
+1. a **user binding** in Windows Terminal's `settings.json` — `{ "id": "User.paste", "keys": "ctrl+v" }` (the "Paste" action);
+2. Windows Terminal's **built-in** default binding of `ctrl+v` to paste (`Terminal.PasteFromClipboard`), which is still there even if you edit your own binding.
+
+To give the key to pi, do both. Open the settings JSON (`Ctrl+Shift+,` in Windows Terminal, or **Settings → Actions**) at `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_*\LocalState\settings.json` and edit the `keybindings` array.
+
+Before (default):
+
+```json
+"keybindings": [
+  { "id": "User.copy.644BA8F2", "keys": "ctrl+c" },
+  { "id": "User.find", "keys": "ctrl+shift+f" },
+  { "id": "User.paste", "keys": "ctrl+v" },
+  { "id": "User.splitPane.A6751878", "keys": "alt+shift+d" }
+]
+```
+
+After:
+
+```jsonc
+"keybindings": [
+  { "id": "User.copy.644BA8F2", "keys": "ctrl+c" },
+  { "id": "User.find", "keys": "ctrl+shift+f" },
+  { "id": "User.paste", "keys": "ctrl+shift+v" },   // 1. your Paste action no longer uses ctrl+v
+  { "id": "User.splitPane.A6751878", "keys": "alt+shift+d" },
+  { "id": null, "keys": "ctrl+v" }                  // 2. unbind the built-in ctrl+v paste so it reaches pi
+]
+```
+
+`{ "id": null, "keys": "ctrl+v" }` is the form current Windows Terminal documents for unbinding a default binding; on builds older than **1.23** use `{ "id": "unbound", "keys": "ctrl+v" }` instead ([microsoft/terminal#18430](https://github.com/microsoft/terminal/issues/18430)). Windows Terminal re-reads `settings.json` when it is saved; if the change does not take effect, restart the terminal.
+
+After that, `ctrl+v` reaches pi again and pastes an image.
 
 ## Commands
 
@@ -96,7 +171,7 @@ Inline images: yes
 | `/paste-history` | Win+V picker: images and text from the Windows clipboard history |
 | `/clipboard` | Show settings |
 | `/clipboard <key>=<true\|false>` | Change a setting |
-| `/clipboard-doctor` | Which backends exist on this machine |
+| `/clipboard-doctor` | Which backends, host, paste key and history mirror are active |
 
 ## Settings
 
@@ -109,6 +184,47 @@ Stored in `~/.pi/agent/pi-clipboard.json`:
 | `inlinePreview` | `true` | Draw the picture. `false` keeps the caption only — useful when the graphics protocol fights the transcript. |
 | `history` | `true` | Allow `/paste-history`. |
 | `claimPasteKey` | `true` | Replace pi's paste action with this one. |
+| `mirrorClipboard` | `true` | Re-publish copies made inside WSL so Windows clipboard history (Win+V) records them. Takes effect immediately (`/clipboard mirrorClipboard=false`), unlike the other keys which need `/reload`. Requires the compiled host; the PowerShell fallback cannot run the watcher. |
+
+## Why WSL copies were missing from Win+V
+
+WSLg relays a Linux copy to Windows, but it sets `CanIncludeInClipboardHistory` to `0` — Windows' own "keep this out of the history" flag. Measured after `xsel --clipboard --input`:
+
+```
+FORMATS=UnicodeText|CanIncludeInClipboardHistory|CanUploadToCloudClipboard
+FMT CanIncludeInClipboardHistory = 00000000
+```
+
+A copy made by a Windows process has no such format and is recorded normally. So text copied in WSL — including everything pi copies — works on the clipboard but never appears in the history.
+
+The resident host watches for clipboard changes with a format listener and, when the content came from the WSLg relay (`msrdc.exe`) *and* carries the exclusion flag, re-publishes the same bytes from a Windows process. One line in the history, no content change. Content from a Windows app is left alone, and so is anything a password manager flagged deliberately — overriding that would be a privacy bug, not a feature. `mirrorClipboard=false` turns the watcher off.
+
+Measured A/B with the watcher off and on, three rounds each: `off → 0 entries, on → 1 entry`, every time. After re-publishing the formats on the Windows clipboard are plain `UnicodeText` (the flag format is gone), which is exactly what a Windows-side copy looks like. The watcher only retries a relay-owned change whose flag has not settled yet (up to a few attempts), because a mid-write relay can briefly expose the content before setting the flag.
+
+## The Windows clipboard host
+
+One resident process, started in the background on `session_start`. There are two implementations speaking the same line protocol:
+
+- **`scripts/clipboard-daemon.cs`** — compiled on first use by `csc.exe` (part of .NET Framework 4, present on every Windows 10/11) and cached on the Windows system drive. **The default host.** First line after spawn: **0.33–0.53 s** on `C:`.
+- **`scripts/clipboard-daemon.ps1`** — the PowerShell fallback if no compiler is available or the build fails. First line after spawn: **1.5–3.3 s** (measured: ~1 s of that is PowerShell's own interpreter startup before a single statement runs).
+
+Measured through the real code path, four consecutive starts:
+
+```
+2269 ms (cold + compile) · 657 ms · 440 ms · 437 ms      all host=compiled
+```
+
+The cache key is a hash of the C# source, so editing the host or upgrading the extension rebuilds once; an unchanged source reuses the binary with no compiler invocation at all. The compiled host is cached under `%LOCALAPPDATA%\pi-clipboard\` on native Windows, or a Windows temp directory reachable from WSL (e.g. `/mnt/c/Windows/Temp/pi-clipboard/`) — never under `/tmp`, because a Linux filesystem path cannot be executed by Windows.
+
+Why a daemon rather than one PowerShell call per paste:
+
+- a bare `powershell.exe -NoProfile -Command 1` costs 0.7–1.6 s here, and a WinForms image read adds another ~0.3 s;
+- after `READY`, a text read is ~2 ms and an image read 5–70 ms (GDI+ PNG encoding, not IPC);
+- the protocol is one request per stdin line, one response line each: `PING`, `PASTE`, `IMAGE`, `TEXT`, `FILES`, `HISTORY`, `HISTORYPICK <n>`, `MIRROR ON|OFF`, `SHUTDOWN`. Payloads are UTF-8 base64 so a response can never contain a newline. Requests are serialised through a promise chain.
+
+Why WinForms for the clipboard and WinRT for history: `Clipboard.GetImage()` works. WinRT's `GetBitmapAsync()` returns a `System.__ComObject` that PowerShell 5.1 cannot marshal to `IRandomAccessStreamWithContentType` — every cast fails. So history entries are restored with `SetHistoryItemAsContent` (what Win+V does) and then read back through the WinForms path.
+
+Why the PowerShell host is launched by a tiny bootstrap instead of `-EncodedCommand <script>` or `-File`: the WSL interop layer rejects command lines past ~14.7k encoded characters with a bare `powershell.exe: Invalid argument` — no PowerShell error at all — and a script on a `\\wsl.localhost` share is blocked by the execution policy even with `-ExecutionPolicy Bypass`. The bootstrap reads the `.ps1` with .NET's file API and `Invoke-Expression`s it.
 
 ## How the image reaches the model
 
@@ -119,34 +235,27 @@ pi exposes no "attach an image to the draft" call, so the extension uses the two
 
 The marker is the contract. Delete it and the image is not sent — the preview updates as you type; move it and the image attaches where you put it.
 
-Removing an image is a two-sided edit: deleting `[Image #N]` from the draft drops the bytes from the queue immediately (so the preview stops advertising an image that will not be sent), and `/paste-remove <n>` does both sides for you without touching the keyboard cursor. A marker you are *mid-way* through deleting is not treated as gone, so a stray backspace cannot silently cost you the attachment. Markers are numbered monotonically and never reused, so two different pictures can never share `[Image #1]` in a scrolled-back transcript.
+Removing an image is a two-sided edit: deleting `[Image #N]` from the draft drops the bytes from the queue immediately (so the preview stops advertising an image that will not be sent), and right-clicking the preview or `/paste-remove <n>` does both sides for you without touching the keyboard cursor. A marker you are *mid-way* through deleting is not treated as gone, so a stray backspace cannot silently cost you the attachment. Markers are numbered monotonically and never reused, so two different pictures can never share `[Image #1]` in a scrolled-back transcript.
 
 ### Text-only models
 
 An image attached to a model whose `input` does not include `"image"` is dropped at the provider — the picture is in the session file, the model just never sees it. The extension warns at paste time rather than letting the model answer "I can't see an image". On a custom provider, add `"input": ["text", "image"]` to the model entry in `models.json`; pi defaults a hand-written entry to `["text"]`.
 
-## The PowerShell daemon
-
-One process per pi session, started in the background on `session_start`.
-
-- **Why not one call per paste:** a bare `powershell.exe -NoProfile -Command 1` costs 0.7–1.6 s here, and a WinForms image read adds another ~0.3 s. After `READY`, a text read is ~2 ms and an image read 5–70 ms (GDI+ PNG encoding, not IPC).
-- **Why a bootstrap instead of `-EncodedCommand <script>`:** the WSL interop layer rejects command lines past ~14.7k encoded characters with a bare `powershell.exe: Invalid argument` — no PowerShell error at all. The script is ~10 kB UTF-16, i.e. ~26k encoded. The daemon is launched with a ~200-character bootstrap that reads the script over the `\\wsl.localhost` share with .NET's file API (which bypasses the UNC script-execution-policy block that stops `-File`).
-- **Why WinForms for the clipboard and WinRT for history:** `Clipboard.GetImage()` works. WinRT's `GetBitmapAsync()` returns a `System.__ComObject` that PowerShell 5.1 cannot marshal to `IRandomAccessStreamWithContentType` — every cast fails. So history entries are restored with `SetHistoryItemAsContent` (what Win+V does) and then read back through the WinForms path.
-
 ## Tests
 
 ```bash
-npm test        # 75 tests, no PowerShell needed
+npm test        # 102 tests, no PowerShell or display needed
 npx tsc --noEmit
 ```
 
-The daemon protocol, both parsers, image sniffing, DIB→BMP, WSL path translation, backend ordering, marker matching and queue semantics are all covered without spawning anything. The backend order is table-driven off `planBackends()`, which is why the WSL-first rule is a test rather than a comment.
+The daemon protocol, both parsers, image sniffing, DIB→BMP, WSL path translation, backend ordering, marker matching and queue semantics, the compiled-host build/cache decisions, path translation, the paste-key hint, right-click vs left-click dispatch, and the footer-vs-transcript status behaviour are all covered without spawning anything. The backend order is table-driven off `planBackends()`, which is why the WSL-first rule is a test rather than a comment.
 
 ## Layout
 
 ```
 src/
-  daemon.ts         resident PowerShell process: protocol, framing, lifecycle
+  daemon.ts         resident Windows host: protocol, framing, lifecycle, host choice
+  host-build.ts     compile-and-cache the compiled host with csc.exe
   windows-bridge.ts parses daemon responses into clipboard payloads
   clipboard.ts      backend chain: WSL bridge, wl-paste, xclip, xsel, native
   environment.ts    backend ordering (the WSL-first rule lives here)
@@ -158,5 +267,6 @@ src/
   settings.ts       ~/.pi/agent/pi-clipboard.json
   index.ts          keys, submit hook, commands
 scripts/
-  clipboard-daemon.ps1
+  clipboard-daemon.cs   compiled Windows host (default)
+  clipboard-daemon.ps1  PowerShell fallback
 ```

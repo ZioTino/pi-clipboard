@@ -1,5 +1,5 @@
 /**
- * The PowerShell clipboard daemon.
+ * The resident Windows clipboard process.
  *
  * ## Why a daemon and not one `powershell.exe` call per paste
  *
@@ -14,6 +14,25 @@
  * GDI+ PNG encoding, not IPC). The daemon is started lazily — the first paste
  * pays the startup, and it is started in the background at session start so
  * the first paste usually does not.
+ *
+ * ## Two hosts, one protocol
+ *
+ * Startup is still the expensive part, and re-measuring it showed it is almost
+ * entirely PowerShell's own interpreter startup, not the clipboard work:
+ *
+ * | host | first line after spawn |
+ * |---|---|
+ * | `powershell.exe` reading a script over the 9p share | 1.5–3.3 s |
+ * | `powershell.exe`, script on `C:` | 1.2–1.7 s |
+ * | `powershell.exe -Command 1` (interpreter floor) | 0.7–1.0 s |
+ * | compiled .NET Framework exe on `C:` | 0.33–0.53 s |
+ *
+ * So the preferred host is `scripts/clipboard-daemon.cs`, compiled once with
+ * the `csc.exe` that ships inside .NET Framework and cached on the Windows
+ * system drive. It is ~4× faster to reach READY and needs no interpreter. The
+ * PowerShell script stays as the fallback: `csc.exe` is missing on some
+ * stripped installs and may be removed by policy, and a slow paste beats no
+ * paste.
  *
  * ## Why stdin/stdout line protocol
  *
@@ -33,10 +52,14 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
+import { ensureHost, findCompiler, hostCacheDirectory, type BuildOptions } from "./host-build.ts";
+
 const SCRIPT_FILE = "clipboard-daemon.ps1";
+const SOURCE_FILE = "clipboard-daemon.cs";
 
 /**
  * How long a freshly spawned daemon may take to print READY.
@@ -57,6 +80,12 @@ const REQUEST_TIMEOUT_MS = 10_000;
  * generous rather than tight.
  */
 const IDLE_TIMEOUT_MS = 30 * 60_000;
+/**
+ * How long the one-time compile of the C# host may take. Measured at 6.4 s for
+ * a cold `csc.exe` on this machine; the deadline exists so a wedged compiler
+ * falls back to PowerShell instead of hanging the warm-up.
+ */
+const BUILD_TIMEOUT_MS = 90_000;
 
 export class ClipboardDaemonError extends Error {
   constructor(message: string) {
@@ -65,11 +94,39 @@ export class ClipboardDaemonError extends Error {
   }
 }
 
+/** A one-line message for anything thrown, including non-Errors. */
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 interface Waiter {
   resolve: (line: string) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
+
+/** One way to start a clipboard host: a command and its arguments. */
+interface SpawnHost {
+  command: string;
+  args: string[];
+  cwd?: string;
+}
+
+export interface HostOptions {
+  /**
+   * The `.cs` source of the compiled host. Defaults to the file next to the
+   * PowerShell fallback; `null` disables the compiled path entirely.
+   */
+  sourcePath?: string | null;
+  /** Force one host. Used by tests and by `/clipboard host=...`. */
+  host?: "auto" | "compiled" | "powershell";
+  /** Injected in tests. */
+  compiler?: string;
+  /** Injected in tests. */
+  buildRun?: BuildOptions["run"];
+}
+
+type ResolvedHostOptions = { scriptPath: string } & HostOptions;
 
 /**
  * A single resident PowerShell process.
@@ -87,10 +144,25 @@ export class ClipboardDaemon {
   private queue: Promise<unknown> = Promise.resolve();
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
-  private readonly scriptPath: string;
+  private readonly options: ResolvedHostOptions;
+  /** Which host actually answered READY; null until one has. */
+  private activeHost: "compiled" | "powershell" | null = null;
+  /**
+   * Why the compiled host is not in use, when it is not.
+   *
+   * A silent fall back to PowerShell is the confusing case: everything works,
+   * only two seconds slower, and nothing says why. `/clipboard-doctor` reports
+   * this so "the fast path did not build" is visible without reading source.
+   */
+  lastBuildReason: string | null = null;
 
-  constructor(scriptPath: string) {
-    this.scriptPath = scriptPath;
+  constructor(scriptPath: string, options: HostOptions = {}) {
+    this.options = { scriptPath, ...options };
+  }
+
+  /** The host in use, for the doctor command and for progress messages. */
+  get host(): "compiled" | "powershell" | null {
+    return this.activeHost;
   }
 
   /** Whether a daemon process is currently resident (ready or starting). */
@@ -121,8 +193,83 @@ export class ClipboardDaemon {
     }
   }
 
+  /**
+   * Start whichever host can answer.
+   *
+   * The compiled host is tried first because it is ~4x faster to READY; a
+   * failure at any point (no compiler, a compiler that refuses to run, a
+   * binary Windows will not execute) falls through to PowerShell rather than
+   * failing the paste. `this.ready` is only cleared by a total failure, so a
+   * later paste retries both in order.
+   */
   private async spawnAndWaitForReady(): Promise<void> {
-    const scriptPath = toWindowsPath(this.scriptPath);
+    const compiled = await this.resolveCompiledHost();
+    if (compiled) {
+      try {
+        await this.spawnHost({ command: compiled, args: [], cwd: "/" }, "compiled");
+        return;
+      } catch (error) {
+        // A stale or blocked binary must not cost the paste: drop it and
+        // fall through to the script host.
+        this.lastBuildReason = `compiled host failed: ${describeError(error)}`;
+      }
+    }
+    await this.spawnHost(this.powershellCommand(), "powershell");
+  }
+
+  /**
+   * Build or locate the compiled host, returning the path Windows can execute.
+   *
+   * Returns null when it cannot be built. The build runs once per source
+   * revision and is cheap afterwards (one hash comparison).
+   */
+  private async resolveCompiledHost(): Promise<string | null> {
+    if (this.options.host === "powershell") return null;
+    if (!this.options.sourcePath) return null;
+    try {
+      // The compiler is given the UNC form; Node reads the file through the
+      // Linux path, because `readFileSync("\\wsl.localhost\...")` from inside
+      // WSL fails with ENOENT — Windows-only path syntax, Linux file APIs.
+      const sourceOnWindows = toWindowsPath(this.options.sourcePath);
+      const cache = hostCacheDirectory(process.platform, process.env);
+      if (!cache) return null;
+      const output = join(cache, "pi-clipboard-host.exe");
+      // The compiler has to be invoked with a Windows path, and from a
+      // directory that is not a UNC share: `csc.exe` refuses a `\\wsl.localhost`
+      // working directory (the same MAX_PATH/UNC class of failure the daemon
+      // bootstrap exists to avoid).
+      const compiler = this.options.compiler ?? findCompiler(process.platform, process.env);
+      if (!compiler) {
+        this.lastBuildReason = "csc.exe not found (no .NET Framework 4 compiler)";
+        return null;
+      }
+      const result = await ensureHost({
+        sourcePath: this.options.sourcePath,
+        sourcePathOnWindows: sourceOnWindows,
+        outputPath: output,
+        compiler,
+        workDirectory: process.platform === "linux" ? "/" : process.cwd(),
+        run: this.options.buildRun,
+      });
+      if (!result.ok) {
+        this.lastBuildReason = result.reason ?? "build failed";
+        return null;
+      }
+      // Spawned through Node's Linux side, an executable must be named by its
+      // Linux path: `spawn("C:\\Windows\\...")` from WSL fails with ENOENT even
+      // though Windows accepts it (measured). The `/mnt/c/...` form is what
+      // the interop layer translates, and it is also the only form that works
+      // when the binary lives on the 9p share.
+      return output;
+    } catch (error) {
+      this.lastBuildReason = describeError(error);
+      return null;
+    }
+  }
+
+  /** The PowerShell fallback: bootstrap script that reads the .ps1 over 9p. */
+  private powershellCommand(): SpawnHost {
+    const scriptPath = toWindowsPath(this.options.scriptPath);
     // Why a bootstrap instead of `-EncodedCommand <script>` or `-File`:
     //
     // - `-EncodedCommand` caps out at ~14.7k encoded characters through the
@@ -147,10 +294,9 @@ export class ClipboardDaemon {
       `$s=[System.IO.File]::ReadAllText($p,[System.Text.Encoding]::UTF8);` +
       `Invoke-Expression $s`;
     const encoded = Buffer.from(bootstrap, "utf16le").toString("base64");
-
-    const child = spawn(
-      "powershell.exe",
-      [
+    return {
+      command: "powershell.exe",
+      args: [
         "-NoProfile",
         "-NonInteractive",
         "-STA",
@@ -159,16 +305,25 @@ export class ClipboardDaemon {
         "-EncodedCommand",
         encoded,
       ],
-      {
+    };
+  }
+
+  /** Spawn one host and wait for its READY line. */
+  private async spawnHost(host: SpawnHost, kind: "compiled" | "powershell"): Promise<void> {
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = spawn(host.command, host.args, {
         // A Windows binary launched from WSL cannot start when the working
         // directory is a `\\wsl.localhost\...` path longer than MAX_PATH, and
         // clipboard tools do not care about the cwd. pi's own clipboard
         // command runner uses the same guard.
-        cwd: "/",
+        cwd: host.cwd ?? "/",
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
-      },
-    ) as ChildProcessWithoutNullStreams;
+      }) as ChildProcessWithoutNullStreams;
+    } catch (error) {
+      throw new ClipboardDaemonError(`could not start ${kind} host: ${describeError(error)}`);
+    }
 
     this.child = child;
     this.stderr = "";
@@ -197,6 +352,7 @@ export class ClipboardDaemon {
         `clipboard daemon did not announce READY (got: ${firstLine.slice(0, 200)})`,
       );
     }
+    this.activeHost = kind;
     this.touch();
   }
 
@@ -348,11 +504,20 @@ export function decodeResponse(line: string): string {
   }
 }
 
-/** Resolve the daemon script next to this module, whether run from src or npm. */
+/** Resolve a script next to this module, whether run from src or npm. */
 export function defaultScriptPath(): string {
+  return join(scriptsDirectory(), SCRIPT_FILE);
+}
+
+/** The compiled host's source, next to the PowerShell fallback. */
+export function defaultSourcePath(): string {
+  return join(scriptsDirectory(), SOURCE_FILE);
+}
+
+function scriptsDirectory(): string {
   const here = dirname(fileURLToPath(import.meta.url));
-  // src/daemon.ts -> ../scripts/clipboard-daemon.ps1
-  return join(here, "..", "scripts", SCRIPT_FILE);
+  // src/daemon.ts -> ../scripts/
+  return join(here, "..", "scripts");
 }
 
 /**
@@ -382,11 +547,29 @@ export function toWindowsPath(linuxPath: string): string {
 /** One daemon per pi process; every session and subagent shares it. */
 let sharedDaemon: ClipboardDaemon | null = null;
 
-export function getClipboardDaemon(scriptPath = defaultScriptPath()): ClipboardDaemon {
+export function getClipboardDaemon(
+  scriptPath = defaultScriptPath(),
+  options: HostOptions = {},
+): ClipboardDaemon {
   if (!sharedDaemon) {
-    sharedDaemon = new ClipboardDaemon(scriptPath);
+    sharedDaemon = new ClipboardDaemon(scriptPath, {
+      // Default to the compiled host, but only when its source shipped with
+      // this install: an older checkout without the `.cs` falls back to the
+      // script without a build attempt.
+      sourcePath: options.sourcePath === undefined ? defaultSourcePathOrNull() : options.sourcePath,
+      ...options,
+    });
   }
   return sharedDaemon;
+}
+
+function defaultSourcePathOrNull(): string | null {
+  const path = defaultSourcePath();
+  try {
+    return existsSync(path) ? path : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Kill the shared daemon (tests, shutdown). */

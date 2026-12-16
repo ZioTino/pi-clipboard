@@ -18,13 +18,14 @@ Repository: <https://github.com/ZioTino/pi-clipboard> · install with
 | Language | TypeScript, run through pi's jiti loader (no build step) |
 | Runtime deps | none — pi and pi-tui are peer dependencies |
 | Peer floor | `@earendil-works/pi-coding-agent` / `pi-tui` `>=1.6.0` (developed against 1.8.0) |
-| Tests | `npm test` — 78 tests, `node --test` with type stripping |
-| Size | `src/` ~3.4k lines, `test/` ~850, `scripts/clipboard-daemon.ps1` 263 |
+| Tests | `npm test` — 102 tests, `node --test` with type stripping |
+| Size | `src/` ~4.0k lines, `test/` ~1.5k, `scripts/clipboard-daemon.cs` 829, `scripts/clipboard-daemon.ps1` 275 |
 
 `src/` by responsibility:
 
 ```
-daemon.ts         resident PowerShell process: protocol, framing, lifecycle
+daemon.ts         resident Windows host: protocol, framing, lifecycle, host choice
+host-build.ts     compile-and-cache the compiled host with csc.exe
 windows-bridge.ts parses daemon responses into clipboard payloads
 clipboard.ts      backend chain; the read algorithm and its deadlines
 environment.ts    backend ordering — the WSL-first rule lives here
@@ -160,6 +161,69 @@ Measured on this machine:
 `session_start`, idle-reaped after 30 minutes, killed on `dispose`. The idle timer
 is `unref`'d so a forgotten daemon can never hold pi's event loop open.
 
+### PowerShell startup is the cost, not the clipboard work
+
+Re-measured while adding the compiled host, same machine, first stdout line after spawn:
+
+| host | |
+|---|---|
+| `powershell.exe`, script read over the 9p share | 1.5–3.3 s |
+| `powershell.exe`, script on `C:` | 1.2–1.7 s |
+| `powershell.exe -Command 1` (interpreter floor) | 0.7–1.0 s |
+| compiled .NET Framework exe on `C:` | 0.33–0.53 s |
+| compiled exe on the 9p share | 0.65–0.84 s |
+
+Inside a start the clipboard work itself is ~40–400 ms (`Add-Type` 20–260 ms, `Clipboard.ContainsImage` 15–130 ms). So ~1 s of every PowerShell start is the interpreter, and no amount of script tuning removes it. The compiled host is built once by `scripts/clipboard-daemon.cs` and cached. Measured through the real `getClipboardDaemon()`, four consecutive starts:
+
+```
+2269 ms (cold + compile) · 657 ms · 440 ms · 437 ms      all host=compiled
+```
+
+First paste after READY: 9–12 ms. A `kill()` and restart reuses the cached binary; only a changed source hash (or a cleared cache) costs another compile.
+
+**The variant that does not work:** piping the script to PowerShell over stdin to avoid the argv cap fails with `powershell.exe: Invalid argument` — the same interop limitation as `-EncodedCommand`, on the stdin path.
+
+Compiling it was not free to discover:
+
+- `Assembly.Load("System.Runtime.WindowsRuntime")` fails with `FileNotFoundException`; the identity that loads is `PublicKeyToken=b77a5c561934e089`, not the `b03f5f7f11d50a3a` every WinRT sample shows.
+- `Type.GetType` on a WinRT type needs the contract assembly name: `Clipboard, Windows.ApplicationModel.DataTransfer, ContentType=WindowsRuntime`. Without it, HRESULT `0x80131047` ("assembly name or codebase was invalid") — which reads like a corrupt install.
+- `DataPackageView.GetTextAsync` has two overloads, so a bare `GetMethod` throws `AmbiguousMatchException`. Pick the parameterless one.
+- `Form.CreateControl()` on an unparented form does **not** create a handle, so `AddClipboardFormatListener` was never called and no `WM_CLIPBOARDUPDATE` ever arrived. Touching `.Handle` does.
+- A PowerShell scriptblock `System.Threading.Timer` never fires: the callback needs a runspace the blocked `ReadLine` thread cannot give it (measured: zero ticks in 4 s). That is why the mirror exists only in the compiled host, and the PS script answers `MIRROR` with `UNAVAILABLE`.
+- `spawn("C:\\Windows\\...")` from WSL fails with ENOENT even though Windows accepts the path. Node needs the `/mnt/c/...` form; only the *compiler's arguments* take `C:\...`.
+
+### WSLg keeps copies out of Win+V — and says so in the data
+
+`xsel --clipboard --input` puts the text on the Windows clipboard with
+`CanIncludeInClipboardHistory = 00000000`, Windows' "do not record this" flag. Measured formats: `UnicodeText|CanIncludeInClipboardHistory|CanUploadToCloudClipboard`. A Windows-side `Set-Clipboard` or `clip.exe` copy has no flag format at all and is recorded.
+
+The clipboard owner for a relay copy is `msrdc.exe` (WSLg's RDP client); for a Windows copy it is the copying app or none. So both signals are available: owner and flag.
+
+Re-publishing the same content through `Clipboard.SetText`/`SetImage` from a Windows process records exactly one history entry and clears the flag. Verified A/B with the watcher on and off, three rounds each: `off → 0 entries, on → 1 entry`, every time. Only relay-owned content that carries the flag is touched: a password manager's deliberate `0` is left alone, which is the privacy-correct default.
+
+### Windows Terminal eats `ctrl+v` before the app sees it
+
+Windows Terminal binds `ctrl+v` to its own paste action by default
+(`Terminal.PasteFromClipboard`), and a profile may also add
+`{ "id": "User.paste", "keys": "ctrl+v" }` in
+`%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_*\LocalState\settings.json`.
+The terminal acts on the key itself and no byte reaches the pty, so
+`app.clipboard.pasteImage` never fires and paste does nothing — the extension is
+not involved at all. It is a known non-overridable behaviour on the terminal
+side (microsoft/terminal#16280: "regardless of any mode settings ctrl+v is
+always processed by terminal rather than passing it to the app").
+
+**Consequence:** on WSL the app-level binding already accepts both `alt+v` and
+`ctrl+v` (`keybindings.js:63`, `windowsKeybindings` is true for WSL), so `alt+v`
+is the paste key that works under a terminal which claims `ctrl+v`. `/clipboard-doctor`
+reports which key to try. Do not try to fix this from the extension: it is a
+terminal setting, and pi's own built-in paste has the same limitation.
+
+To get `ctrl+v` back, unbind it in Windows Terminal: `{ "id": null, "keys":
+"ctrl+v" }` on 1.23+, `{ "id": "unbound", "keys": "ctrl+v" }` on older builds
+(microsoft/terminal#18430), and move your own `User.paste` binding off `ctrl+v`
+too. Both are documented in README.md.
+
 ### WSL interop needs more than a binary in `PATH`
 
 `WSL_INTEROP` names the socket `powershell.exe` actually needs; without it the
@@ -218,6 +282,7 @@ Every one of these exists because an unbounded call would freeze the paste key.
 | `PROBE_TIMEOUT_MS` | 1.2 s | `TARGETS` / `--list-types` listing |
 | `TEXT_TIMEOUT_MS` | 3 s | one text or image transfer |
 | `STARTUP_TIMEOUT_MS` | 30 s | daemon cold start only; nothing waits on it in the common case |
+| `BUILD_TIMEOUT_MS` | 90 s | one-time `csc.exe` compile; a wedged compiler falls back to PowerShell |
 | `REQUEST_TIMEOUT_MS` | 10 s | one daemon round trip |
 | `IDLE_TIMEOUT_MS` | 30 min | reap an idle daemon |
 | `MAX_IMAGE_BYTES` | 24 MB | reject before it reaches the model |
@@ -254,12 +319,40 @@ Kept because the same shape will recur.
 10. **Two configured copies of the extension** (local path + published tag)
     double-registered the paste key. *Lesson:* one entry per extension in
     `settings.json`.
+11. **`notify(info)` writes to the transcript, permanently.** "Removed
+    [Image #1]." used one info notification, which pi routes to `showStatus` —
+    an appended child of the chat container. It stayed on screen for the rest
+    of the session, once per removal. *Lesson:* `notify` is for news, not for
+    feedback on an action; the footer (`setStatus`) replaces its own content.
+12. **A test harness raced the feature it was testing.** Three "the watcher
+    does not work" conclusions came from copying to the clipboard before the
+    watcher had a window, or from reading the history before the 140 ms
+    debounce plus Windows' own latency. The A/B that finally settled it sleeps
+    past both. *Lesson:* when a timing claim is the result, the test has to
+    wait for the system, not for the code.
+14. **Right-click removal handled `click` but not `press`.** pi-tui only
+    synthesizes a `click` for a press some component already handled; an
+    unhandled right-button press falls through to `handleRightClickPaste` and
+    no click is ever produced. The widget now returns `{handled: true}` on the
+    press and performs the removal on the click. *Lesson:* the gesture is two
+    events, and the first one has to be taken.
+15. **Windows Terminal consumes `ctrl+v` before the pty.** A terminal keybinding
+    (built in since always, and also written into this machine's
+    `settings.json` as `User.paste`) eats the key; no byte reaches pi. Not
+    fixable from the extension: `alt+v` is bound to the same action on WSL and
+    works, or unbind `ctrl+v` in Windows Terminal (`"id": null` on 1.23+,
+    `"unbound"` on older). *Lesson:* "the key does nothing" can mean the key
+    never arrived; check the terminal before the app.
+16. **`/mnt/c` is not `/tmp`.** The compiled host was first cached under
+    `tmpdir()`, which is a Linux filesystem path Windows cannot execute, so the
+    "fast host" silently never ran. *Lesson:* an artifact that a Windows
+    process must execute has to live on a Windows drive.
 
 ## Working on it
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 78 tests, no PowerShell, no display needed
+npm test               # 102 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 
@@ -320,8 +413,10 @@ node --experimental-strip-types -e '
 
 ## Daemon protocol
 
-`scripts/clipboard-daemon.ps1`, one request per stdin line, exactly one response
-line each. Payloads are UTF-8 base64 so a response can never contain a newline.
+Two hosts speak one protocol: `scripts/clipboard-daemon.cs` (compiled and
+cached, the default) and `scripts/clipboard-daemon.ps1` (fallback). One request
+per stdin line, exactly one response line each. Payloads are UTF-8 base64 so a
+response can never contain a newline.
 
 | Request | Response |
 |---|---|
@@ -330,6 +425,7 @@ line each. Payloads are UTF-8 base64 so a response can never contain a newline.
 | `IMAGE` / `TEXT` / `FILES` | one kind only, or `NONE` |
 | `HISTORY` | JSON array of `{kind, preview}` |
 | `HISTORYPICK <n>` | same shape as `PASTE` |
+| `MIRROR ON\|OFF` | `on` / `off` (compiled host only; the PS host answers `UNAVAILABLE`) |
 | `SHUTDOWN` | closes the loop |
 
 `OK <b64>` wraps a payload, `UNAVAILABLE <b64>` means the Windows build lacks the
@@ -362,9 +458,13 @@ history permanently).
 
 ## Status
 
-0.0.2 is published. Working: image paste with preview and durability, Windows
-clipboard history picker, live progress, image removal, text and file pasting,
-`/clipboard-doctor`.
+0.0.2 is published. Since that tag the working tree adds: a compiled Windows
+host (~4× faster start), the clipboard-history mirror, right-click removal with
+a footer confirmation, and the Windows Terminal paste-key hint. Not yet tagged.
+
+Working: image paste with preview and durability, Windows clipboard history
+picker and mirroring, live progress, image removal by right click on the
+preview, by marker, or by command, text and file pasting, `/clipboard-doctor`.
 
 Known limits, deliberate rather than hidden:
 
@@ -376,6 +476,23 @@ Known limits, deliberate rather than hidden:
   `#1` in one transcript.
 - A marker mid-deletion is protected only down to `[Image #`, 8 characters. A
   deeper backspace drops the image.
+- Removing by mouse needs mouse reporting, which pi-tui only enables in
+  fullscreen mode. In regular mode the preview keeps the keyboard hint rather
+  than offering a gesture that cannot happen.
+- Removal is **right click** on the image or its caption, never left click.
+  The widget sits directly above the editor, where a left click places the
+  cursor or starts a selection; the first shipped version used a left-clickable
+  `✕` and was too easy to trigger by accident. There is no visible `✕` any
+  more: the hint on the title line is the affordance. pi-tui's own
+  right-click-to-paste handler only runs when no component consumed the event,
+  and **the right-button press must be claimed** (`{handled: true}`) or the
+  renderer never synthesizes a click at all — handling only `click` was the
+  first version of this and did not work (see bug 14).
+- The right-click removal only works in the fullscreen renderer (mouse
+  reporting is only enabled there), which is the default in pi 1.10.
+- The clipboard mirror is only in the compiled host. PowerShell cannot run the
+  watcher (see the findings), so a machine that fell back to it gets the old
+  behaviour: WSL copies work but stay out of Win+V.
 - Captions use the `dim` theme token, which is very faint on a dark background —
   legible in the reported screenshot only because the image behind it is dark.
   Worth revisiting as `muted` if it proves hard to read.
