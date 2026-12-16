@@ -63,10 +63,10 @@ On submit, the marker is replaced by an actual image block in the message, and a
 ## Install
 
 ```bash
-pi install git:github.com/ZioTino/pi-clipboard@v0.0.2
+pi install git:github.com/ZioTino/pi-clipboard@v0.0.3
 ```
 
-Or from a local checkout — required for the changes in this document that are newer than the last tag:
+Or from a local checkout while changing the extension:
 
 ```bash
 pi install ~/projects/pi-clipboard

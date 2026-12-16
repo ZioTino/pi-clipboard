@@ -9,7 +9,7 @@ built on, the bugs that were found and why they happened, and the rules that kee
 them from coming back. Read it before changing anything under `src/`.
 
 Repository: <https://github.com/ZioTino/pi-clipboard> · install with
-`pi install git:github.com/ZioTino/pi-clipboard@v0.0.2`
+`pi install git:github.com/ZioTino/pi-clipboard@v0.0.3`
 
 ## Shape
 
@@ -458,9 +458,9 @@ history permanently).
 
 ## Status
 
-0.0.2 is published. Since that tag the working tree adds: a compiled Windows
-host (~4× faster start), the clipboard-history mirror, right-click removal with
-a footer confirmation, and the Windows Terminal paste-key hint. Not yet tagged.
+0.0.3 is published. Since 0.0.2 it adds: a compiled Windows host (~4× faster
+start), the clipboard-history mirror, right-click removal with a footer
+confirmation, and the Windows Terminal paste-key hint.
 
 Working: image paste with preview and durability, Windows clipboard history
 picker and mirroring, live progress, image removal by right click on the
