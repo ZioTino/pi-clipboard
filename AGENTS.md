@@ -96,6 +96,30 @@ a bitmap.
 **Consequence:** on WSL the Windows clipboard is the source of truth and must be
 tried first. `planBackends` encodes that; `test/environment.test.ts` asserts it.
 
+### A Wayland selection is read by exact type, not by family
+
+`wl-paste --type text/plain` fails with `Clipboard content is not available as
+requested type` when the owner advertised only `text/plain;charset=utf-8`.
+Measured on native Wayland (COSMIC / `cosmic-comp`, wl-clipboard 2.2): a data
+source offering just that one type makes `wl-paste --list-types` print it, while
+the bare type is refused. Toolkits differ here — GTK and wl-copy add the bare
+`text/plain` (and `UTF8_STRING`, `TEXT`, `STRING`) themselves, so a chain tested
+against them never sees the failure.
+
+**Consequence:** the reader must request a type from the advertised list
+(`pickTextType`), never assume the family's first member exists. The same rule
+applies to `xclip -t`, but there the list always comes from `TARGETS`.
+
+### `wl-paste` exits non-zero for both "empty" and "no display"
+
+Empty selection: `Nothing is copied` on stderr, exit 1. A display that cannot be
+reached: `Failed to connect to a Wayland server: ...`, exit 1. Treating every
+non-zero exit as "empty" turned a broken `WAYLAND_DISPLAY` into a silent
+"Clipboard has nothing to paste" and skipped the remaining backends.
+
+**Consequence:** only the empty wording is an answer about the clipboard
+(`WL_EMPTY_MESSAGE`); anything else is a backend failure and is reported.
+
 ### `xsel` has no `--target`
 
 `xsel --target image/png` prints its usage text and exits **0**. So `xsel` can
@@ -347,6 +371,17 @@ Kept because the same shape will recur.
     `tmpdir()`, which is a Linux filesystem path Windows cannot execute, so the
     "fast host" silently never ran. *Lesson:* an artifact that a Windows
     process must execute has to live on a Windows drive.
+17. **A native Wayland clipboard offering only `text/plain;charset=utf-8`
+    pasted nothing.** The text branch checked for that type but requested bare
+    `text/plain`, which `wl-paste` refuses unless it was advertised; the read
+    ended as "Clipboard has nothing to paste" with text on the clipboard.
+    *Lesson:* on Wayland, request the exact advertised type — a MIME family is
+    not a type.
+18. **`wl-paste` failing to reach the compositor was reported as an empty
+    clipboard.** Any non-zero exit became `[]`, so a stale `WAYLAND_DISPLAY`
+    produced a silent no-op instead of a diagnosis. *Lesson:* "the tool could not
+    run" and "the tool answered nothing" are different answers; the message on
+    stderr is what separates them.
 
 ## Working on it
 
@@ -470,7 +505,9 @@ Known limits, deliberate rather than hidden:
 
 - **macOS** is untested. The native helper is the primary path there and it is
   believed to work, but nothing verified it on real hardware.
-- **Linux desktop** beyond this WSL box is untested with real `xclip`/`wl-paste`.
+- **Linux desktop**: the native Wayland path (`wl-paste` with a data-control
+  source, image and text) is verified on COSMIC/`cosmic-comp`; X11-only desktops
+  with real `xclip`/`xsel` are still untested.
 - Marker numbers are monotonic for the session and never reused, so a long session
   drifts to `[Image #20]`. That is preferred over two different pictures sharing
   `#1` in one transcript.

@@ -591,31 +591,55 @@ function installPasteKey(
   // The editor's `onPasteImage` is the primary route, but a foreign editor
   // (a vim-mode extension, say) may not inherit CustomEditor and then the key
   // would be swallowed with no handler. This listener sees the raw byte before
-  // the editor and performs the same paste, so the key works regardless of what
-  // is installed — only when the editor is not a CustomEditor, to avoid doing
-  // the work twice.
+  // Our editor's `onPasteImage` is the primary route, but it only exists when
+  // the editor pi ends up using is a `CustomEditor` of the same module: a
+  // foreign editor (a vim-mode extension, say) replaces the hook and the key
+  // would be swallowed with no handler. This listener sees the raw bytes
+  // before the editor, so the key works regardless of what is installed.
+  //
+  // It also carries `alt+v`, for terminals that consume `ctrl+v` themselves
+  // (Windows Terminal is the documented case; on a native Wayland desktop a
+  // terminal-level paste binding does the same). `alt+v` is not bound by pi or
+  // by any editor action, so it can be claimed unconditionally without racing
+  // the editor, and it is what every hint promises as the fallback key.
   if (!state.terminalListenerInstalled) {
     state.terminalListenerInstalled = true;
     state.removeTerminalListener = ctx.ui.onTerminalInput((data) => {
-      // ctrl+v arrives as a single 0x16 byte in a legacy terminal; in the Kitty
-      // keyboard protocol it is a CSI-u sequence. Both are checked here rather
-      // than assuming one.
-      if (!isCtrlV(data)) return undefined;
       const current = state.ctx;
       if (!current) return undefined;
-      const installed = current.ui.getEditorComponent();
-      if (installed) return undefined; // Our CustomEditor already handles it.
+      const altV = isAltV(data);
+      if (!altV && !isCtrlV(data)) return undefined;
+      // Our own editor already turns ctrl+v into the same paste; letting the
+      // byte through as well would paste twice. A foreign editor has no such
+      // hook, so ctrl+v is handled here rather than dropped.
+      if (!altV) {
+        const installed = current.ui.getEditorComponent() as MarkedFactory | undefined;
+        if (installed?.[OWN_EDITOR_FACTORY]) return undefined;
+      }
       void performPaste(state, current, readers);
       return { consume: true };
     });
   }
 }
 
-/** Whether a raw input chunk is ctrl+v in either encoding. */
+/** Whether a raw input chunk is ctrl+v in any encoding pi may hand over. */
 export function isCtrlV(data: string): boolean {
   if (data === "\u0016") return true;
   // Kitty protocol: CSI 118 ; 5 u  (unicode codepoint 118 = 'v', modifier 5 = ctrl)
   if (data === "\u001b[118;5u") return true;
+  // xterm modifyOtherKeys: CSI 27 ; 5 ; 118 ~
+  if (data === "\u001b[27;5;118~") return true;
+  return false;
+}
+
+/** Whether a raw input chunk is alt+v, the fallback paste key. */
+export function isAltV(data: string): boolean {
+  // Legacy encoding: ESC followed by the character (pi-tui matches this as alt+v).
+  if (data === "\u001bv") return true;
+  // Kitty protocol, modifier 3 = alt.
+  if (data === "\u001b[118;3u") return true;
+  // xterm modifyOtherKeys: CSI 27 ; 3 ; 118 ~
+  if (data === "\u001b[27;3;118~") return true;
   return false;
 }
 
@@ -1064,4 +1088,4 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
   });
 }
 
-export { isCtrlV as isCtrlVForTests };
+export { isCtrlV as isCtrlVForTests, isAltV as isAltVForTests };

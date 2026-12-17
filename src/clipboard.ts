@@ -36,6 +36,27 @@ const TEXT_TIMEOUT_MS = 3_000;
 const PREFERRED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"] as const;
 
 /**
+ * MIME types a Linux clipboard tool may advertise for text, best first.
+ *
+ * Only the type that was actually advertised may be requested. GTK-family and
+ * native Wayland toolkits (COSMIC's included) commonly offer *only*
+ * `text/plain;charset=utf-8` with no bare `text/plain`, and `wl-paste --type
+ * text/plain` then fails with "Clipboard content is not available as requested
+ * type": the clipboard is reported as empty and the keypress does nothing.
+ */
+const PREFERRED_TEXT_TYPES = ["text/plain", "text/plain;charset=utf-8", "UTF8_STRING", "TEXT", "STRING"] as const;
+
+/**
+ * What `wl-paste` says when there is no selection owner at all.
+ *
+ * Non-zero exit is not the same as an empty clipboard — a Wayland connection
+ * that failed (a stale `WAYLAND_DISPLAY`, a service without the compositor's
+ * socket) also exits non-zero, and calling that "empty" hides a real error and
+ * skips every remaining backend.
+ */
+const WL_EMPTY_MESSAGE = /nothing is copied|no selection|clipboard is empty|empty clipboard/i;
+
+/**
  * A backend that answered "nothing here".
  *
  * The clipboard is empty, or holds only something unusable: the user learns
@@ -260,7 +281,17 @@ async function wlListTypes(run: RunClipboardCommand, deadline: number): Promise<
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, Math.max(200, deadline - Date.now())),
   });
   if (result.missing) return null;
-  if (result.code !== 0) return [];
+  if (result.code !== 0) {
+    // `wl-paste` exits non-zero both for an empty selection and for a display
+    // it cannot reach. The message is the only thing that tells them apart.
+    const message = (result.stderr || result.stdout.toString("utf8")).trim();
+    if (WL_EMPTY_MESSAGE.test(message)) return [];
+    const reason = message.split(/\r?\n/)[0]?.slice(0, 200);
+    throw new Error(
+      reason ||
+        `wl-paste --list-types ${result.timedOut ? "timed out" : "failed"}${result.timedOut ? "" : ` (exit ${result.code ?? "no status"})`}`,
+    );
+  }
   return result.stdout
     .toString("utf8")
     .split(/\r?\n/)
@@ -281,20 +312,31 @@ async function readWayland(run: RunClipboardCommand, environment: Environment, d
   }
 
   const imageType = pickImageType(types);
+  let imageFailure: string | null = null;
   if (imageType) {
     const read = await run("wl-paste", ["--type", imageType, "--no-newline"], {
       timeoutMs: Math.min(TEXT_TIMEOUT_MS, Math.max(200, deadline - Date.now())),
     });
     if (read.code === 0 && read.stdout.length > 0) {
-      return { kind: "image", image: await normaliseImage(bytesToImage(read.stdout, "wl-paste", imageType)) };
+      try {
+        return { kind: "image", image: await normaliseImage(bytesToImage(read.stdout, "wl-paste", imageType)) };
+      } catch (error) {
+        // The clipboard advertised an image we cannot attach (an SVG or AVIF
+        // from a browser, say). That is no reason to paste *nothing*: the same
+        // clipboard usually also carries text, and the URI/text branches below
+        // may still have something usable. Keep the reason for the error if
+        // they do not.
+        imageFailure = error instanceof Error ? error.message : String(error);
+      }
     }
   }
 
   const filePayload = await readUriListFrom(run, "wl-paste", ["--type", "text/uri-list", "--no-newline"], deadline);
   if (filePayload) return filePayload;
 
-  if (types.includes("text/plain") || types.includes("text/plain;charset=utf-8") || types.includes("UTF8_STRING")) {
-    const read = await run("wl-paste", ["--no-newline", "--type", "text/plain"], {
+  const textType = pickTextType(types);
+  if (textType) {
+    const read = await run("wl-paste", ["--no-newline", "--type", textType], {
       timeoutMs: Math.min(probeTimeout(deadline), Math.max(200, deadline - Date.now())),
     });
     if (read.code === 0) {
@@ -303,7 +345,28 @@ async function readWayland(run: RunClipboardCommand, environment: Environment, d
     }
   }
 
+  if (imageFailure) throw new Error(`${imageType} payload is not usable (${imageFailure})`);
   throw new NoPayload(`nothing usable among ${types.join(", ")}`);
+}
+
+/**
+ * Pick a text type that was actually advertised.
+ *
+ * The bare `text/plain` first, because it is what most toolkits offer, then the
+ * parameterised UTF-8 variant, then the X11-era aliases some apps still put on
+ * a Wayland selection. A parameterised fallback catches the rest
+ * (`text/plain;charset=iso-8859-1`): `wl-paste` will not answer a type that is
+ * not on the list, so guessing `text/plain` when only a variant was offered
+ * turns a clipboard with text on it into "nothing to paste".
+ */
+export function pickTextType(types: readonly string[]): string | null {
+  const normalised = types.map((type) => type.trim().toLowerCase());
+  for (const preferred of PREFERRED_TEXT_TYPES) {
+    const index = normalised.findIndex((type) => type === preferred.toLowerCase());
+    if (index >= 0) return types[index] ?? null;
+  }
+  const parameterised = normalised.findIndex((type) => type.startsWith("text/plain;"));
+  return parameterised >= 0 ? (types[parameterised] ?? null) : null;
 }
 
 function pickImageType(types: readonly string[]): string | null {
@@ -500,7 +563,7 @@ function withDeadline<T>(promise: Promise<T> | undefined, ms: number, what: stri
  * skipped so the text branch can paste the URL itself.
  */
 async function readUriListFrom(run: RunClipboardCommand, command: string, args: string[], deadline: number): Promise<ClipboardPayload | null> {
-  const read = await runClipboardCommand(command, args, { timeoutMs: probeTimeout(deadline) });
+  const read = await run(command, args, { timeoutMs: probeTimeout(deadline) });
   if (read.code !== 0 || read.stdout.length === 0) return null;
   const paths = parseUriList(read.stdout.toString("utf8"));
   if (paths.length === 0) return null;
