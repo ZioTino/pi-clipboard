@@ -9,7 +9,7 @@ built on, the bugs that were found and why they happened, and the rules that kee
 them from coming back. Read it before changing anything under `src/`.
 
 Repository: <https://github.com/ZioTino/pi-clipboard> · install with
-`pi install git:github.com/ZioTino/pi-clipboard@v0.0.3`
+`pi install git:github.com/ZioTino/pi-clipboard@v0.0.4`
 
 ## Shape
 
@@ -493,9 +493,14 @@ history permanently).
 
 ## Status
 
-0.0.3 is published. Since 0.0.2 it adds: a compiled Windows host (~4× faster
-start), the clipboard-history mirror, right-click removal with a footer
-confirmation, and the Windows Terminal paste-key hint.
+0.0.4 is published. Since 0.0.3 it fixes native Wayland: the text branch now
+requests the MIME type the selection actually offered (a clipboard with only
+`text/plain;charset=utf-8` used to read as empty), a `wl-paste` that cannot reach
+the compositor is reported instead of treated as empty, unattachable image types
+fall through to text, and `alt+v` is a real fallback key on every platform.
+0.0.3 added the compiled Windows host (~4× faster start), the clipboard-history
+mirror, right-click removal with a footer confirmation, and the Windows Terminal
+paste-key hint.
 
 Working: image paste with preview and durability, Windows clipboard history
 picker and mirroring, live progress, image removal by right click on the
