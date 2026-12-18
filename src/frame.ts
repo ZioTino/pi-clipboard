@@ -146,12 +146,19 @@ function makePaint(theme: RendererTheme, token: string): (text: string) => strin
   return (text) => theme.fg("border", text);
 }
 
-/** Pad or clip one line to exactly `width` visible cells. */
+/**
+ * Pad or clip one line to exactly `width` visible cells.
+ *
+ * Trailing spaces are dropped first: pi-tui's `Text` pads to the width it was
+ * rendered at, and clipping the padding with `truncateToWidth` would put an
+ * ellipsis inside a caption that fits exactly.
+ */
 function fit(line: string, width: number): string {
-  const visible = visibleWidth(line);
-  if (visible === width) return line;
-  if (visible > width) return truncateToWidth(line, width);
-  return line + " ".repeat(width - visible);
+  const content = line.replace(/ +$/, "");
+  const visible = visibleWidth(content);
+  if (visible === width) return content;
+  if (visible > width) return truncateToWidth(content, width);
+  return content + " ".repeat(width - visible);
 }
 
 /** The two inline-image sequences a terminal line can carry. */
@@ -161,6 +168,29 @@ const ITERM2_IMAGE = "\x1b]1337;File=";
 /** Whether a line carries an image rather than text. */
 function isImageLine(line: string): boolean {
   return line.includes(KITTY_IMAGE) || line.includes(ITERM2_IMAGE);
+}
+
+/**
+ * The cells a picture occupies, read from its escape.
+ *
+ * A Kitty line has no visible width (the whole payload is an APC sequence), and
+ * an iTerm2 line has none either, so `visibleWidth` would say 0 and the box
+ * would collapse to the caption. Kitty carries the cell count in `c=`; iTerm2
+ * in `width=`. Anything unparseable is 0 and the picture then extends past the
+ * box, which is better than clipping it.
+ */
+function imageCellWidth(line: string): number {
+  const kitty = /\x1b_G([^;]*);/.exec(line)?.[1];
+  if (kitty !== undefined) {
+    const cells = /(?:^|,)c=(\d+)(?:,|$)/.exec(kitty);
+    if (cells?.[1] !== undefined) return Number.parseInt(cells[1], 10);
+  }
+  const iterm = /\x1b\]1337;File=([^:]*):/.exec(line)?.[1];
+  if (iterm !== undefined) {
+    const cells = /(?:^|;)width=(\d+)(?:;|$)/.exec(iterm);
+    if (cells?.[1] !== undefined) return Number.parseInt(cells[1], 10);
+  }
+  return 0;
 }
 
 /**
@@ -187,6 +217,8 @@ function isImageLine(line: string): boolean {
 export class Framed implements Component {
   private readonly child: Component;
   private readonly look: FrameLook;
+  /** The content width of the last render, so mouse coordinates match it. */
+  private innerWidth: number | undefined;
 
   constructor(child: Component, look: FrameLook) {
     this.child = child;
@@ -203,7 +235,9 @@ export class Framed implements Component {
     // A frame spends one cell on each side bar and one on the padding inside
     // it; a rail spends only the blank column on each side (see `render`).
     const pad = this.look.style === "frame" ? 2 : 1;
-    const inner = Math.max(1, event.width - pad * 2);
+    // The box is sized to its content, not to the terminal, so a click far to
+    // the right is outside it even though the component's rect spans the row.
+    const inner = this.innerWidth ?? Math.max(1, event.width - pad * 2);
     const x = event.x - pad;
     const height = Math.max(1, event.height - 2);
     if (y < 0 || y >= height || x < 0 || x >= inner) return undefined;
@@ -218,9 +252,25 @@ export class Framed implements Component {
     // A frame needs room for its bars plus one cell of breathing space inside
     // them; a rail's sides are already blank.
     const pad = style === "frame" ? 2 : 1;
-    const inner = Math.max(1, width - pad * 2);
-    const lines = this.child.render(inner);
+    const available = Math.max(1, width - pad * 2);
+    const lines = this.child.render(available);
     if (lines.length === 0) return [];
+
+    // Size the edge to what it contains, the way pi-tidy frames a message: the
+    // widest row plus the bars and their inner padding, never the whole
+    // terminal. A picture counts by the cells it occupies (`c=`/`width=`), not
+    // by `visibleWidth`, which is 0 for an escape-only line.
+    let needed = 0;
+    for (const line of lines) {
+      // pi-tui's `Text` pads every line to the width it was given, so measure
+      // the content: trailing spaces are padding, not width. Without this the
+      // edge always spanned the terminal even around one short caption.
+      const content = line.replace(/ +$/, "");
+      needed = Math.max(needed, isImageLine(line) ? imageCellWidth(line) : visibleWidth(content));
+    }
+    const boxWidth = Math.min(width, Math.max(6, needed + pad * 2));
+    const inner = Math.max(1, boxWidth - pad * 2);
+    this.innerWidth = inner;
 
     // Mark the rows an image owns: its own line, plus the blank rows directly
     // after it. They go through byte-for-byte, because pi-tui's renderer uses
@@ -246,15 +296,15 @@ export class Framed implements Component {
         // printed over the picture's top-left corner. Draw the bar first, at
         // its absolute column, then come back to where the picture starts.
         if (isImageLine(line)) {
-          return `${paint("│")} \x1b[${Math.max(1, width)}G${paint("│")}\x1b[3G${line}`;
+          return `${paint("│")} \x1b[${boxWidth}G${paint("│")}\x1b[3G${line}`;
         }
         return `${paint("│")} ${fit("", inner)} ${paint("│")}`;
       }
       const body = ` ${fit(line, inner)} `;
       return bars ? `${paint("│")}${body}${paint("│")}` : body;
     });
-    const top = style === "frame" ? paint(`╭${`─`.repeat(width - 2)}╮`) : paint(`─`.repeat(width));
-    const bottom = style === "frame" ? paint(`╰${`─`.repeat(width - 2)}╯`) : paint(`─`.repeat(width));
+    const top = style === "frame" ? paint(`╭${`─`.repeat(Math.max(0, boxWidth - 2))}╮`) : paint(`─`.repeat(boxWidth));
+    const bottom = style === "frame" ? paint(`╰${`─`.repeat(Math.max(0, boxWidth - 2))}╯`) : paint(`─`.repeat(boxWidth));
     return [top, ...rows, bottom];
   }
 }

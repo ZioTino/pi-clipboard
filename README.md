@@ -206,9 +206,9 @@ With `"tidy": { "style": "frame" }` in `~/.pi/agent/settings.json` the same box 
 
 The shape follows pi-tidy's **user surface** — `userMessageStyle`, falling back to the global `style` (`rail` or `frame`) — and the colour follows `messageBorderColors.user` (the image belongs to your message, so the `custom` warning colour would be wrong). Without pi-tidy — or with `"tidy": { "enabled": false }` — the fallback is a rail in the theme's `border` colour. `frameImages=false` removes the edge entirely.
 
-The rows a picture occupies are passed through to the terminal untouched: pi-tui counts an image's height by scanning forward while the rows under it are empty, so padding them (which the edge does to every text row) made the picture vanish on the next redraw. In **regular** mode the side bars are therefore skipped on the picture's own rows (the image covers them anyway). In **fullscreen** the renderer paints images after the text, so the frame closes all the way around the picture (the pending preview and the sent entry alike).
+The edge is sized to what it contains — the widest row plus the bars — so it hugs the caption and picture instead of spanning the terminal like a full-width message. The rows a picture occupies are passed through to the terminal untouched: pi-tui counts an image's height by scanning forward while the rows under it are empty, so padding them (which the edge does to every text row) made the picture vanish on the next redraw. In **regular** mode the side bars are therefore skipped on the picture's own rows (the image covers them anyway). In **fullscreen** the renderer paints images after the text, so the frame closes all the way around the picture (the pending preview and the sent entry alike).
 
-The transcript entry is appended **under** the user's message (not above it) and has no heading of its own: the first row is the `[image · W×H]` caption, with the picture below it (36 cells wide) in both modes. It reads as part of the message rather than as a second block.
+The transcript entry is appended **under** the user's message (not above it) and has no heading of its own: the first row is the `[image · W×H]` caption, with the picture below it (28 cells wide by default) in both modes. It reads as part of the message rather than as a second block.
 
 pi-tidy cannot draw these edges itself: it patches pi's own message and tool components and has no hook for a third-party widget or entry renderer. So pi-clipboard reads tidy's settings rather than asking tidy to style it; a config change lands on the next paste, when the preview is rebuilt.
 
@@ -237,7 +237,8 @@ Stored in `~/.pi/agent/pi-clipboard.json`:
 | `attachImagePaths` | `true` | When the clipboard holds the **path** of an image file as text, attach the image instead of pasting the path. Ignored when `attachImages` is `false`. |
 | `preview` | `true` | Show the pending preview and the transcript entry. |
 | `inlinePreview` | `true` | Draw the picture. `false` keeps the caption only — useful when the graphics protocol fights the transcript. |
-| `frameImages` | `true` | Put an edge around the pending preview and the transcript entry. The shape and colour follow pi-tidy (`style`, `messageBorderColors.user`), falling back to a rail in the theme's `border` colour. |
+| `frameImages` | `true` | Put an edge around the pending preview and the transcript entry. The shape and colour follow pi-tidy (`style`, `messageBorderColors.user`), falling back to a rail in the theme's `border` colour. The edge is sized to its content, not the terminal. |
+| `imageCells` | `28` | How wide a pasted picture is drawn, in terminal cells (8–120). Applies to the pending preview and the transcript entry. |
 | `history` | `true` | Allow `/paste-history`. |
 | `claimPasteKey` | `true` | Replace pi's paste action with this one. |
 | `mirrorClipboard` | `true` | Re-publish copies made inside WSL so Windows clipboard history (Win+V) records them. Takes effect immediately (`/clipboard mirrorClipboard=false`), unlike the other keys which need `/reload`. Requires the compiled host; the PowerShell fallback cannot run the watcher. |

@@ -266,7 +266,7 @@ function rightClickToRemove(component: Component, onRemove: () => void): Compone
 export function renderSentPreview(
   data: SentPreviewData | undefined,
   theme: RendererTheme,
-  options: { inline: boolean; frame?: boolean; closed?: boolean },
+  options: { inline: boolean; frame?: boolean; closed?: boolean; maxWidthCells?: number },
 ): Component | undefined {
   if (!data || !Array.isArray(data.images) || data.images.length === 0) return undefined;
 
@@ -286,9 +286,9 @@ export function renderSentPreview(
           image.data,
           image.mimeType,
           { fallbackColor: (text: string) => theme.fg("dim", text) },
-          // Smaller than the pending preview: this row lives in the transcript
-          // under the message, where a full-size picture pushes the reply away.
-          { maxWidthCells: 36 },
+          // The size comes from the `imageCells` setting; the transcript row
+          // lives under the message, where a large picture pushes the reply away.
+          { maxWidthCells: options.maxWidthCells ?? 28 },
         ),
       );
     }

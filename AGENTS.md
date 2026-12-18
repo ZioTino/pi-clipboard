@@ -228,7 +228,11 @@ captured fullscreen pty before release: one `c=36` transmission, the entry's
 frame closed on every row, caption under the user message.
 
 **Consequence:** draw the picture in both modes; use `isFullscreenMode()` only to
-choose the closed frame. The entry is appended **after** the user message on
+choose the closed frame. `Framed` sizes the edge to its content: pi-tui's `Text`
+pads every line to the width it rendered at, so measurement strips trailing
+spaces (and `fit` trims before clipping, or a caption that fits exactly would get
+an ellipsis from `truncateToWidth`). A picture contributes the cells in its
+escape (`c=` for Kitty, `width=` for iTerm2), not `visibleWidth` (0). The entry is appended **after** the user message on
 `before_provider_request` and has no heading. `turn_start` was measured to still
 be too early (the caption landed above the message).
 
@@ -520,7 +524,7 @@ Kept because the same shape will recur.
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 148 tests, no PowerShell, no display needed
+npm test               # 149 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 
@@ -625,6 +629,9 @@ Author identity for this repo is set locally to
 history permanently).
 
 ## Status
+
+0.0.13 is published. The preview/entry edge is sized to its content instead of
+the terminal, and the picture is 28 cells wide by default (`imageCells`, 8–120).
 
 0.0.12 is published. The sent image is drawn again in fullscreen (smaller, and
 inside a closed frame), directly under the user's message; the 0.0.8 caption

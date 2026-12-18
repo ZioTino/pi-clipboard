@@ -45,6 +45,21 @@ test("known boolean keys are taken, unknown keys and wrong types are ignored", (
   });
 });
 
+test("imageCells is a number, clamped, and only when it is one", () => {
+  const path = join(scratch(), "cells.json");
+  writeFileSync(path, JSON.stringify({ imageCells: 40 }));
+  assert.equal(loadSettings(path).imageCells, 40);
+
+  writeFileSync(path, JSON.stringify({ imageCells: 2 }));
+  assert.equal(loadSettings(path).imageCells, 8, "the low end is clamped");
+
+  writeFileSync(path, JSON.stringify({ imageCells: 500 }));
+  assert.equal(loadSettings(path).imageCells, 120, "the high end is clamped");
+
+  writeFileSync(path, JSON.stringify({ imageCells: "small" }));
+  assert.equal(loadSettings(path).imageCells, DEFAULT_SETTINGS.imageCells);
+});
+
 test("saving is atomic and round-trips", () => {
   const path = join(scratch(), "nested", "dir", "s.json");
   const next = { ...DEFAULT_SETTINGS, preview: false, inlinePreview: false };

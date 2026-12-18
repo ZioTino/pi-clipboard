@@ -123,8 +123,9 @@ test("a hex colour becomes an ANSI foreground, and an unknown token falls back t
 test("a rail puts a full-width rule above and below, with a blank column each side", () => {
   const lines = new Framed(child(["hello"]), plain).render(10);
 
-  assert.deepEqual(lines, ["─".repeat(10), " hello    ", "─".repeat(10)]);
-  assert.equal(lines[1]?.length, 10, "the content row is exactly the available width");
+  // The edge is sized to its content: "hello" plus one blank column a side.
+  assert.deepEqual(lines, ["─".repeat(7), " hello ", "─".repeat(7)]);
+  assert.equal(lines[1]?.length, 7);
 });
 
 test("a frame draws rounded corners and side bars", () => {
@@ -140,13 +141,13 @@ test("a closed frame draws its sides around the picture's rows, in fullscreen st
   const kitty = "\x1b_Ga=T,f=100,C=1,c=2,r=3,i=7;QUJD\x1b\\";
   const lines = new Framed(child(["hi", kitty, "", ""]), { style: "frame", paint: (t) => t, closed: true }).render(9);
 
-  assert.equal(lines[0], "╭───────╮");
-  assert.equal(lines[1], "│ hi    │");
+  assert.equal(lines[0], "╭────╮");
+  assert.equal(lines[1], "│ hi │");
   // Left bar, the right bar at its absolute column, back to column 3, picture.
-  assert.equal(lines[2], `│ \x1b[9G│\x1b[3G${kitty}`);
-  assert.equal(lines[3], "│       │");
-  assert.equal(lines[4], "│       │");
-  assert.equal(lines[5], "╰───────╯");
+  assert.equal(lines[2], `│ \x1b[6G│\x1b[3G${kitty}`);
+  assert.equal(lines[3], "│    │");
+  assert.equal(lines[4], "│    │");
+  assert.equal(lines[5], "╰────╯");
 });
 
 test("the default frame leaves the picture's rows bare, as regular mode needs", () => {
@@ -171,7 +172,7 @@ test("an image line and the blank rows under it pass through untouched", () => {
   const kitty = "\x1b_Ga=T,f=100,C=1,c=2,r=3,i=7;QUJD\x1b\\";
   const lines = new Framed(child(["caption", kitty, "", ""]), plain).render(10);
 
-  assert.equal(lines[1], " caption  ");
+  assert.equal(lines[1], " caption ");
   assert.equal(lines[2], kitty, "the escape sequence is not shifted or padded");
   assert.equal(lines[3], "");
   assert.equal(lines[4], "");

@@ -64,6 +64,15 @@ export interface ClipboardSettings {
   /** Claim ctrl+v from pi's own paste action. */
   claimPasteKey: boolean;
   /**
+   * How wide a pasted picture is drawn, in terminal cells.
+   *
+   * Applies to the pending preview and to the transcript entry. Smaller than
+   * pi's default `imageWidthCells` on purpose: these rows sit right under the
+   * user's message, where a large picture pushes the reply away. Clamped to
+   * 8–120.
+   */
+  imageCells: number;
+  /**
    * Put an edge around the pasted-image preview and transcript entry.
    *
    * The shape and colour follow pi-tidy's `style` and
@@ -103,6 +112,7 @@ const DEFAULTS: ClipboardSettings = {
   inlinePreview: true,
   history: true,
   claimPasteKey: true,
+  imageCells: 28,
   frameImages: true,
   mirrorClipboard: true,
 };
@@ -135,8 +145,12 @@ export function loadSettings(path = settingsPath()): ClipboardSettings {
   const record = parsed as Record<string, unknown>;
   const merged: ClipboardSettings = { ...DEFAULTS };
   for (const key of Object.keys(DEFAULTS) as Array<keyof ClipboardSettings>) {
+    if (key === "imageCells") continue;
     const value = record[key];
     if (typeof value === "boolean") merged[key] = value;
+  }
+  if (typeof record.imageCells === "number" && Number.isFinite(record.imageCells)) {
+    merged.imageCells = Math.min(120, Math.max(8, Math.round(record.imageCells)));
   }
   return merged;
 }

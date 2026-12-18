@@ -412,7 +412,7 @@ function refreshPreviewWidget(state: SessionState, ctx: ExtensionContext): void 
           // around the picture; regular mode cannot (the bars would be drawn
           // over it), so its picture rows keep the gap.
           closed: isFullscreenMode(),
-          maxWidthCells: 44,
+          maxWidthCells: settings.imageCells,
           title: images.length === 1 ? "Image ready to send" : `${images.length} images ready to send`,
           removeHint: clickable
             ? "right click on the image to remove"
@@ -907,9 +907,8 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
     renderSentPreview(entry.data as ReturnType<typeof toSentPreviewData>, theme, {
       inline: loadSettings().inlinePreview,
       frame: loadSettings().frameImages,
-      // Fullscreen still frames the picture: its renderer writes text rows
-      // first and image rows last, so the bars cannot erase it.
       closed: isFullscreenMode(),
+      maxWidthCells: loadSettings().imageCells,
     }),
   );
 
@@ -1065,7 +1064,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         ctx.ui.notify(
           [
             `pi-clipboard: ${plan.description}`,
-            `attachImages=${current.attachImages} attachImagePaths=${current.attachImagePaths} preview=${current.preview} inlinePreview=${current.inlinePreview} frameImages=${current.frameImages} history=${current.history} claimPasteKey=${current.claimPasteKey} mirrorClipboard=${current.mirrorClipboard}`,
+            `attachImages=${current.attachImages} attachImagePaths=${current.attachImagePaths} preview=${current.preview} inlinePreview=${current.inlinePreview} frameImages=${current.frameImages} imageCells=${current.imageCells} history=${current.history} claimPasteKey=${current.claimPasteKey} mirrorClipboard=${current.mirrorClipboard}`,
             "Change with: /clipboard attachImages=false",
           ].join("\n"),
           "info",
@@ -1073,7 +1072,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         return;
       }
       const [key, rawValue] = argument.split(/[= ]/, 2);
-      const known = ["attachImages", "attachImagePaths", "preview", "inlinePreview", "frameImages", "history", "claimPasteKey", "mirrorClipboard"] as const;
+      const known = ["attachImages", "attachImagePaths", "preview", "inlinePreview", "frameImages", "imageCells", "history", "claimPasteKey", "mirrorClipboard"] as const;
       if (!key || !known.includes(key as (typeof known)[number])) {
         ctx.ui.notify(`Unknown setting. Known: ${known.join(", ")}`, "warning");
         return;
