@@ -128,13 +128,14 @@ function clickAt(
   y: number,
   lines: number,
   button: "left" | "right" = "right",
+  x = 1,
 ) {
   return component?.handleMouse?.({
     type: "click",
     button,
-    x: 1,
+    x,
     y,
-    screenX: 1,
+    screenX: x,
     screenY: y,
     width: 60,
     height: lines,
@@ -155,16 +156,19 @@ test("a right click on the caption removes that image, and only that image", () 
   assert.ok(preview);
   const lines = preview.render(60);
 
-  // The first caption's row, found from the render so the test does not care
-  // whether the preview is wrapped in an edge (which shifts every row by one).
-  const first = lines.findIndex((line) => line.includes(M1));
-  const result = clickAt(preview, first, lines.length) as { handled?: boolean } | undefined;
+  // Two images are tiles on one row: the captions share a line, so the click
+  // has to name the tile's column as well as its row.
+  const captionRow = lines.findIndex((line) => line.includes(M1));
+  const firstX = (lines[captionRow] ?? "").indexOf(M1) + 1;
+  const result = clickAt(preview, captionRow, lines.length, "right", firstX) as { handled?: boolean } | undefined;
   assert.equal(result?.handled, true);
   assert.deepEqual(removed, [M1]);
 
   // The second caption removes the second image, not whichever came first.
-  const second = lines.findIndex((line, index) => index > 2 && line.includes(M2));
-  const secondResult = clickAt(preview, second, lines.length) as { handled?: boolean } | undefined;
+  const secondX = (lines[captionRow] ?? "").indexOf(M2) + 1;
+  const secondResult = clickAt(preview, captionRow, lines.length, "right", secondX) as
+    | { handled?: boolean }
+    | undefined;
   assert.equal(secondResult?.handled, true);
   assert.deepEqual(removed, [M1, M2]);
 });

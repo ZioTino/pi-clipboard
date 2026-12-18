@@ -208,6 +208,8 @@ The shape follows pi-tidy's **user surface** — `userMessageStyle`, falling bac
 
 The edge is sized to what it contains — the widest row plus the bars — so it hugs the caption and picture instead of spanning the terminal like a full-width message. The rows a picture occupies are passed through to the terminal untouched: pi-tui counts an image's height by scanning forward while the rows under it are empty, so padding them (which the edge does to every text row) made the picture vanish on the next redraw. In **regular** mode the side bars are therefore skipped on the picture's own rows (the image covers them anyway). In **fullscreen** the renderer paints images after the text, so the frame closes all the way around the picture (the pending preview and the sent entry alike).
 
+Several pending images are laid out **side by side** in the preview, in a row that wraps when the width runs out (two cells between tiles). Each tile is its `[Image #n] · W×H` caption over its picture; right-clicking a tile removes that image. The sent transcript entry still stacks its images.
+
 The transcript entry is appended **under** the user's message (not above it) and has no heading of its own: the first row is the `[image · W×H]` caption, with the picture below it (28 cells wide by default) in both modes. It reads as part of the message rather than as a second block.
 
 pi-tidy cannot draw these edges itself: it patches pi's own message and tool components and has no hook for a third-party widget or entry renderer. So pi-clipboard reads tidy's settings rather than asking tidy to style it; a config change lands on the next paste, when the preview is rebuilt.

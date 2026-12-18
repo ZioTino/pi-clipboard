@@ -33,6 +33,7 @@ export interface RendererTheme {
 import { markerNumber } from "./queue.ts";
 import type { PendingImage } from "./types.ts";
 import { Framed, resolveFrameLook } from "./frame.ts";
+import { ImageGrid } from "./grid.ts";
 
 /** Custom entry type for the transcript preview. Namespaced to avoid collisions. */
 export const SENT_PREVIEW_ENTRY = "pi-clipboard/images";
@@ -172,6 +173,20 @@ export function createImagePreview(
   }
 
   const showPictures = options.inline && terminalSupportsImages();
+
+  // Several pending images: tiles side by side, wrapping when the width runs
+  // out. One image keeps the fuller single-image caption.
+  if (images.length > 1) {
+    container.addChild(new Spacer(1));
+    container.addChild(
+      new ImageGrid(
+        images.map((image) => createImageTile(image, theme, options, showPictures)),
+        2,
+      ),
+    );
+    return withEdge(container, theme, options.frame, options.closed);
+  }
+
   const summaries = imageSummaryLines(images, "");
 
   for (let position = 0; position < images.length; position += 1) {
@@ -206,6 +221,37 @@ export function createImagePreview(
     }
   }
   return withEdge(container, theme, options.frame, options.closed);
+}
+
+/**
+ * One picture and its compact caption, for the side-by-side grid.
+ *
+ * The caption is just the marker and the dimensions: the source label and the
+ * "image N" wording would make every tile as wide as the longest caption and
+ * defeat the grid. The marker is kept because deleting it from the draft is how
+ * an image is dropped, and right-clicking the tile removes it too.
+ */
+function createImageTile(
+  image: PendingImage,
+  theme: RendererTheme,
+  options: PreviewOptions,
+  showPictures: boolean,
+): Component {
+  const dimensions = image.width && image.height ? `${image.width}×${image.height}` : "";
+  const caption = `${theme.fg("dim", image.marker)}${dimensions ? theme.fg("dim", ` · ${dimensions}`) : ""}`;
+  const tile = new Container();
+  tile.addChild(new Text(caption, 0, 0));
+  if (showPictures) {
+    tile.addChild(
+      new Image(
+        image.base64,
+        image.mimeType,
+        { fallbackColor: (text: string) => theme.fg("dim", text) },
+        { maxWidthCells: options.maxWidthCells ?? 48, filename: image.marker },
+      ),
+    );
+  }
+  return options.onRemove ? rightClickToRemove(tile, () => options.onRemove?.(image)) : tile;
 }
 
 /**

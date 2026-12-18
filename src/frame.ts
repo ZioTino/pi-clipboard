@@ -32,7 +32,6 @@ import {
   foregroundAnsi,
   getTerminalColorMode,
   parseColor,
-  truncateToWidth,
   visibleWidth,
   type Component,
   type TuiMouseEvent,
@@ -43,6 +42,7 @@ import { join } from "node:path";
 
 import { agentDir } from "./settings.ts";
 import type { RendererTheme } from "./preview.ts";
+import { fit, imageCellWidth, isImageLine } from "./image-line.ts";
 
 export type FrameStyle = "rail" | "frame" | "off";
 
@@ -147,53 +147,6 @@ function makePaint(theme: RendererTheme, token: string): (text: string) => strin
 }
 
 /**
- * Pad or clip one line to exactly `width` visible cells.
- *
- * Trailing spaces are dropped first: pi-tui's `Text` pads to the width it was
- * rendered at, and clipping the padding with `truncateToWidth` would put an
- * ellipsis inside a caption that fits exactly.
- */
-function fit(line: string, width: number): string {
-  const content = line.replace(/ +$/, "");
-  const visible = visibleWidth(content);
-  if (visible === width) return content;
-  if (visible > width) return truncateToWidth(content, width);
-  return content + " ".repeat(width - visible);
-}
-
-/** The two inline-image sequences a terminal line can carry. */
-const KITTY_IMAGE = "\x1b_G";
-const ITERM2_IMAGE = "\x1b]1337;File=";
-
-/** Whether a line carries an image rather than text. */
-function isImageLine(line: string): boolean {
-  return line.includes(KITTY_IMAGE) || line.includes(ITERM2_IMAGE);
-}
-
-/**
- * The cells a picture occupies, read from its escape.
- *
- * A Kitty line has no visible width (the whole payload is an APC sequence), and
- * an iTerm2 line has none either, so `visibleWidth` would say 0 and the box
- * would collapse to the caption. Kitty carries the cell count in `c=`; iTerm2
- * in `width=`. Anything unparseable is 0 and the picture then extends past the
- * box, which is better than clipping it.
- */
-function imageCellWidth(line: string): number {
-  const kitty = /\x1b_G([^;]*);/.exec(line)?.[1];
-  if (kitty !== undefined) {
-    const cells = /(?:^|,)c=(\d+)(?:,|$)/.exec(kitty);
-    if (cells?.[1] !== undefined) return Number.parseInt(cells[1], 10);
-  }
-  const iterm = /\x1b\]1337;File=([^:]*):/.exec(line)?.[1];
-  if (iterm !== undefined) {
-    const cells = /(?:^|;)width=(\d+)(?:;|$)/.exec(iterm);
-    if (cells?.[1] !== undefined) return Number.parseInt(cells[1], 10);
-  }
-  return 0;
-}
-
-/**
  * A component wrapped in an edge.
  *
  * The content is rendered two cells narrower than the available width, one for
@@ -266,7 +219,10 @@ export class Framed implements Component {
       // the content: trailing spaces are padding, not width. Without this the
       // edge always spanned the terminal even around one short caption.
       const content = line.replace(/ +$/, "");
-      needed = Math.max(needed, isImageLine(line) ? imageCellWidth(line) : visibleWidth(content));
+      needed = Math.max(
+        needed,
+        isImageLine(line) ? Math.max(imageCellWidth(line), visibleWidth(line)) : visibleWidth(content),
+      );
     }
     const boxWidth = Math.min(width, Math.max(6, needed + pad * 2));
     const inner = Math.max(1, boxWidth - pad * 2);

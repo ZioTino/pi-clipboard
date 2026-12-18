@@ -227,6 +227,21 @@ including the placeholder bars are written first, images last. Verified in a
 captured fullscreen pty before release: one `c=36` transmission, the entry's
 frame closed on every row, caption under the user message.
 
+### Tiling pictures needs explicit cursor movement, not `HStack`
+
+A kitty/iTerm2 picture is an escape with no visible width, and pi-tui's `Image`
+uses `C=1` (the cursor stays where the picture was placed). `HStack` composites
+rows with `sliceByColumn`, which would slice an escape it measures as
+zero-width. `ImageGrid` (grid.ts) keeps each image line verbatim and separates
+tiles with ordinary spaces: printing a space advances the cursor, and a
+background-free space does not paint over the picture. The anchor row of each
+tile therefore lands the next picture at its own column without any cursor
+escape. Rows where every tile is in its placeholder phase are emitted as **empty
+strings**, because pi-tui counts a picture's height by walking forward while the
+rows under it are empty — a row of spaces would make it one row tall and the
+renderer would clear it. Verified in a fullscreen pty with two pastes: both
+captions on one row, both anchors on the next, eight empty placeholder rows.
+
 **Consequence:** draw the picture in both modes; use `isFullscreenMode()` only to
 choose the closed frame. `Framed` sizes the edge to its content: pi-tui's `Text`
 pads every line to the width it rendered at, so measurement strips trailing
@@ -524,7 +539,7 @@ Kept because the same shape will recur.
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 149 tests, no PowerShell, no display needed
+npm test               # 153 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 
@@ -629,6 +644,9 @@ Author identity for this repo is set locally to
 history permanently).
 
 ## Status
+
+0.0.14 is published. The pending preview tiles several images side by side and
+wraps when the width runs out; each tile is its caption over its picture.
 
 0.0.13 is published. The preview/entry edge is sized to its content instead of
 the terminal, and the picture is 28 cells wide by default (`imageCells`, 8–120).
