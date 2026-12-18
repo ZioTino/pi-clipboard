@@ -45,7 +45,7 @@ pi install npm:pi-clipboard
 Or pinned to a release tag:
 
 ```bash
-pi install git:github.com/ZioTino/pi-clipboard@v0.0.18
+pi install git:github.com/ZioTino/pi-clipboard@v0.0.19
 ```
 
 Or from a local checkout while changing the extension:

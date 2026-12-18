@@ -39,7 +39,7 @@ test("the cache key changes when the source changes", () => {
 test("WSL drive paths translate to the mount WSL uses", () => {
   // The compiled host has to live on a Windows drive, so the translation is on
   // the startup path.
-  assert.equal(toLinuxPath("C:\\Users\\tino\\AppData\\Local", {}), "/mnt/c/Users/tino/AppData/Local");
+  assert.equal(toLinuxPath("C:\\Users\\user\\AppData\\Local", {}), "/mnt/c/Users/user/AppData/Local");
   assert.equal(toLinuxPath("D:\\x", {}), "/mnt/d/x");
   assert.equal(toLinuxPath("C:", {}), "/mnt/c");
   // UNC paths are usable from both sides and must be left alone.
@@ -52,7 +52,7 @@ test("the compiler argument takes the Windows form of a mount path", () => {
   // `csc.exe` does not understand /mnt/c; it does understand C:\.
   assert.equal(toWindowsStylePath("/mnt/c/Windows/Temp/x.cs"), "C:\\Windows\\Temp\\x.cs");
   assert.equal(toWindowsStylePath("C:\\already\\windows.cs"), "C:\\already\\windows.cs");
-  assert.equal(toWindowsStylePath("/home/tino/x.cs"), "/home/tino/x.cs");
+  assert.equal(toWindowsStylePath("/home/user/x.cs"), "/home/user/x.cs");
 });
 
 test("under WSL the cache is on a Windows drive, never /tmp", () => {

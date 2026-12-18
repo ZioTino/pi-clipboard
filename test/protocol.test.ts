@@ -146,13 +146,13 @@ test("PNG geometry comes from the IHDR, with no decoder", () => {
 
 test("URI lists become paths, and only for local files", () => {
   const body = [
-    "file:///home/tino/shot.png",
-    "file:///home/tino/a%20b.png",
+    "file:///home/user/shot.png",
+    "file:///home/user/a%20b.png",
     "https://example.com/not-a-file.png",
     "# a comment",
     "",
   ].join("\r\n");
-  assert.deepEqual(parseUriList(body), ["/home/tino/shot.png", "/home/tino/a b.png"]);
+  assert.deepEqual(parseUriList(body), ["/home/user/shot.png", "/home/user/a b.png"]);
 });
 
 test("file URIs decode, and a UNC host survives", () => {
@@ -165,13 +165,13 @@ test("file URIs decode, and a UNC host survives", () => {
 test("the WSL path translation builds the Windows share path", () => {
   const original = process.env.WSL_DISTRO_NAME;
   try {
-    process.env.WSL_DISTRO_NAME = "archlinux";
+    process.env.WSL_DISTRO_NAME = "Ubuntu";
     if (process.platform === "linux") {
       assert.equal(
-        toWindowsPath("/home/tino/projects/pi-clipboard/scripts/clipboard-daemon.ps1"),
-        "\\\\wsl.localhost\\archlinux\\home\\tino\\projects\\pi-clipboard\\scripts\\clipboard-daemon.ps1",
+        toWindowsPath("/home/user/projects/pi-clipboard/scripts/clipboard-daemon.ps1"),
+        "\\\\wsl.localhost\\Ubuntu\\home\\user\\projects\\pi-clipboard\\scripts\\clipboard-daemon.ps1",
       );
-      assert.equal(toWindowsPath("/tmp/x.ps1"), "\\\\wsl.localhost\\archlinux\\tmp\\x.ps1");
+      assert.equal(toWindowsPath("/tmp/x.ps1"), "\\\\wsl.localhost\\Ubuntu\\tmp\\x.ps1");
     }
     delete process.env.WSL_DISTRO_NAME;
     if (process.platform === "linux") {

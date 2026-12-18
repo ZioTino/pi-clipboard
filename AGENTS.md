@@ -9,7 +9,7 @@ built on, the bugs that were found and why they happened, and the rules that kee
 them from coming back. Read it before changing anything under `src/`.
 
 Repository: <https://github.com/ZioTino/pi-clipboard> · install with
-`pi install git:github.com/ZioTino/pi-clipboard@v0.0.4`
+`pi install npm:pi-clipboard` or `git:github.com/ZioTino/pi-clipboard@v0.0.18`
 
 ## Shape
 
@@ -677,11 +677,14 @@ has "Bypass 2FA" enabled.
 gh release create v0.0.N --title v0.0.N --notes-from-tag
 ```
 
-Author identity for this repo is set locally to
-`ZioTino <m.chiodaiolo@gmail.com>` (a public personal address, so it is in the
-history permanently).
+Author identity for this repo is the public GitHub account `ZioTino`. It is in
+every commit's metadata, so treat it as permanent unless history is rewritten
+(which would also invalidate published provenance links).
 
 ## Status
+
+0.0.19 is published. Privacy cleanup: generic paths and distro in the tests, no
+commit email written down in this file.
 
 0.0.18 is published. Documentation release: the README now only covers
 installing and using the extension; the investigations and internals stay in

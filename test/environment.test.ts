@@ -6,11 +6,11 @@ import { planBackends, isWsl, isWayland, hasWindowsInterop, missingToolHint } fr
 const linux = (env: NodeJS.ProcessEnv) => ({ platform: "linux" as const, env });
 
 test("WSL is detected from the exported variables", () => {
-  assert.equal(isWsl("linux", { WSL_DISTRO_NAME: "archlinux" }), true);
+  assert.equal(isWsl("linux", { WSL_DISTRO_NAME: "Ubuntu" }), true);
   assert.equal(isWsl("linux", { WSL_INTEROP: "/run/WSL/1_interop" }), true);
   assert.equal(isWsl("linux", { WSLENV: "FOO" }), true);
   assert.equal(isWsl("linux", {}), false);
-  assert.equal(isWsl("darwin", { WSL_DISTRO_NAME: "archlinux" }), false);
+  assert.equal(isWsl("darwin", { WSL_DISTRO_NAME: "Ubuntu" }), false);
 });
 
 test("WSL is detected from the kernel when the variables are missing", () => {
@@ -27,18 +27,18 @@ test("Wayland needs either the socket or the session type", () => {
 
 test("Windows interop needs a socket path or a distro name", () => {
   assert.equal(hasWindowsInterop({ WSL_INTEROP: "/run/WSL/1_interop" }), true);
-  assert.equal(hasWindowsInterop({ WSL_DISTRO_NAME: "archlinux" }), true);
+  assert.equal(hasWindowsInterop({ WSL_DISTRO_NAME: "Ubuntu" }), true);
   assert.equal(hasWindowsInterop({}), false);
 });
 
 test("WSL without interop does not pretend the Windows bridge is reachable", () => {
-  const plan = planBackends(linux({ WSL_DISTRO_NAME: "archlinux" }));
+  const plan = planBackends(linux({ WSL_DISTRO_NAME: "Ubuntu" }));
   assert.equal(plan.order[0], "windows-bridge");
   assert.equal(plan.history, true);
 
   // Interop disabled in .wslconfig: WSL_DISTRO_NAME survives but there is no
   // socket, so the bridge could not start. Detection must not claim it can.
-  const plan2 = planBackends(linux({ WSL_DISTRO_NAME: "archlinux", WSL_INTEROP: "" }));
+  const plan2 = planBackends(linux({ WSL_DISTRO_NAME: "Ubuntu", WSL_INTEROP: "" }));
   assert.equal(plan2.wsl, true);
   assert.equal(plan2.order[0], "windows-bridge", "distro name alone is still enough");
 });
@@ -46,7 +46,7 @@ test("WSL without interop does not pretend the Windows bridge is reachable", () 
 test("on WSL the Windows bridge is tried before the Linux tools", () => {
   // The whole reason this package exists: WSLg never exposes image data to
   // wl-paste/xclip, so trying them first burns a timeout on every screenshot.
-  const plan = planBackends(linux({ WSL_DISTRO_NAME: "archlinux", WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" }));
+  const plan = planBackends(linux({ WSL_DISTRO_NAME: "Ubuntu", WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" }));
   assert.equal(plan.order[0], "windows-bridge");
   // The Linux tools stay as a fallback for a Linux-owned selection.
   assert.ok(plan.order.includes("wl-paste"));

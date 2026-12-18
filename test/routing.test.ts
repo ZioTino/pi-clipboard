@@ -21,7 +21,7 @@ const PNG_1x1 = Uint8Array.from(
   ),
 );
 
-const wslEnv = { platform: "linux" as const, env: { WSL_DISTRO_NAME: "archlinux", WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" } };
+const wslEnv = { platform: "linux" as const, env: { WSL_DISTRO_NAME: "Ubuntu", WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" } };
 
 /**
  * A runner that reports every tool as missing.
@@ -53,7 +53,7 @@ const noTools: RunClipboardCommand = async () => ({
  */
 const wslNoLinuxClipboard = {
   platform: "linux" as const,
-  env: { WSL_DISTRO_NAME: "archlinux" },
+  env: { WSL_DISTRO_NAME: "Ubuntu" },
 };
 
 function bridge(payload: ClipboardPayload | null) {

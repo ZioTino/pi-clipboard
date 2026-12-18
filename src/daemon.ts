@@ -527,8 +527,8 @@ function scriptsDirectory(): string {
  * Done by hand rather than through `wslpath -w` because this runs on the paste
  * path: spawning a helper to learn a path we can derive costs more than the
  * derivation, and `wslpath` can hang when the distro is under load. The pieces:
- * `/home/tino/x` on distro `archlinux` becomes
- * `\\wsl.localhost\archlinux\home\tino\x`. The distro name comes from
+ * `/home/user/x` on distro `Ubuntu` becomes
+ * `\\wsl.localhost\Ubuntu\home\user\x`. The distro name comes from
  * `WSL_DISTRO_NAME`, which WSL always sets; without it the share cannot be
  * named correctly, so that is a startup error rather than a wrong path.
  */

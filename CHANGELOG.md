@@ -3,6 +3,12 @@
 Pi reads this file after a package update and shows entries newer than the last
 version it saw (see `pi.changelogPath`). Headings follow Pi's format.
 
+## [0.0.19] - 2026-12-18
+
+- Privacy cleanup: test fixtures use generic paths and a neutral distro name
+  instead of the author's (`/home/user`, `Ubuntu`), and AGENTS.md no longer spells
+  out the commit email. Published tarballs before this one contained it.
+
 ## [0.0.18] - 2026-12-18
 
 - README cleanup: removed the long WSL/pi-tui investigation, the viewer-copy
