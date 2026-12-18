@@ -162,6 +162,26 @@ After:
 
 After that, `ctrl+v` reaches pi again and pastes an image.
 
+## What the viewer's "copy" actually copied
+
+Some viewers copy the file's **path**, not its pixels. COSMIC's image viewer, measured on `cosmic-comp`:
+
+| Action | Clipboard contents | Paste result |
+|---|---|---|
+| `Ctrl+C` | nothing at all (`wl-paste` → `Nothing is copied`) | nothing to paste |
+| `Ctrl+Shift+C` | `text/plain` with `/home/…/shot.jpeg` | the image is attached (`attachImagePaths`) |
+| right-click → Copy (image) | `image/jpeg` with the pixels | the image is attached |
+
+With `attachImagePaths` on (the default), a clipboard that holds exactly one absolute path to an existing image file is attached like an image: the rule is one line, a regular file, and bytes whose signature is PNG/JPEG/GIF/WebP/BMP. Any other text — prose, a relative path, several lines — still pastes as text.
+
+If a paste seems to do nothing at all, check what the other application actually put on the clipboard:
+
+```bash
+wl-paste --list-types
+```
+
+`Nothing is copied` means no application owns the selection: the copy action itself did not happen (a different shortcut, or the app's copy is disabled), and pi-clipboard cannot do anything about it.
+
 ## Commands
 
 | Command | What it does |
@@ -180,6 +200,7 @@ Stored in `~/.pi/agent/pi-clipboard.json`:
 | Key | Default | Meaning |
 |---|---|---|
 | `attachImages` | `true` | Attach the image. `false` writes a temp file and inserts the path (pi's own behaviour). |
+| `attachImagePaths` | `true` | When the clipboard holds the **path** of an image file as text, attach the image instead of pasting the path. Ignored when `attachImages` is `false`. |
 | `preview` | `true` | Show the pending preview and the transcript entry. |
 | `inlinePreview` | `true` | Draw the picture. `false` keeps the caption only — useful when the graphics protocol fights the transcript. |
 | `history` | `true` | Allow `/paste-history`. |

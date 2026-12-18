@@ -57,6 +57,7 @@ const SOURCE_LABELS: Record<string, string> = {
   pbpaste: "macOS pasteboard",
   osascript: "macOS pasteboard",
   native: "system clipboard",
+  "file-path": "image file",
 };
 
 /**

@@ -120,6 +120,43 @@ non-zero exit as "empty" turned a broken `WAYLAND_DISPLAY` into a silent
 **Consequence:** only the empty wording is an answer about the clipboard
 (`WL_EMPTY_MESSAGE`); anything else is a backend failure and is reported.
 
+### A viewer may copy the file *path*, not the image
+
+Measured with COSMIC's image viewer on `cosmic-comp`: `Ctrl+C` publishes no
+selection at all (`wl-paste --list-types` → `Nothing is copied`), `Ctrl+Shift+C`
+publishes `text/plain;charset=utf-8` containing the absolute file path, and the
+"Copy image" action publishes `image/jpeg` with the pixels. A user who presses
+the wrong one gets either an empty clipboard (the same reading as a broken
+backend) or a path pasted as text where they expected an attachment.
+
+**Consequence:** the text branch offers a single absolute path of an existing
+image file to the image attachment path (`imageFromPastedPath`), gated by
+`attachImagePaths` and skipped when `attachImages` is false. This is a narrow
+rule on purpose: one line, absolute after `~`/`file://`, a regular file, and an
+image signature pi can take — anything else stays text.
+
+### An application's "Copy" can publish nothing at all
+
+Measured on Beeper 4.3.418 (Electron 45.6.1, running under XWayland — its
+environment has `DISPLAY` and no `WAYLAND_DISPLAY`): the image viewer's "Copy"
+left **no owner on either selection**. A 100 ms poll recorded
+`wl-paste --list-types` → `Nothing is copied`, `xsel -b -o` → 0 bytes, and
+`xclip -t TARGETS -o` → empty for the whole window, while the same poll caught a
+normal `wl-copy`/`xclip` write within one interval. The bridges themselves work
+on `cosmic-comp`: an X11 image set with `xclip` shows up as `image/png` through
+`wl-paste`, and a `wl-copy` text lands in X11 `TARGETS`.
+
+Beeper's bundle explains how that can happen: `writeImageToClipboard` first
+fetches and decrypts the attachment (`readCopyableImage`), then
+`navigator.clipboard.write`, and falls back to a main-process
+`copyImageToClipboard`; the fallback chain's `catch` discards the reason. A
+failure in the fetch/decrypt step therefore looks exactly like a working Copy.
+
+**Consequence:** "paste did nothing" is not always a backend problem. Before
+touching the reader, confirm a selection owner exists; COSMIC's viewer has the
+same shape (`Ctrl+C` publishes nothing, `Ctrl+Shift+C` copies the path, the
+right-click action copies the pixels).
+
 ### `xsel` has no `--target`
 
 `xsel --target image/png` prints its usage text and exits **0**. So `xsel` can
@@ -382,12 +419,18 @@ Kept because the same shape will recur.
     produced a silent no-op instead of a diagnosis. *Lesson:* "the tool could not
     run" and "the tool answered nothing" are different answers; the message on
     stderr is what separates them.
+19. **A viewer's "copy" put a *path* on the clipboard, and paste inserted a
+    path into the prompt.** Not a backend bug — a correct reading of a text
+    selection — but not what pressing paste on a picture means. Measured on
+    COSMIC's viewer: `Ctrl+Shift+C` copies the path, `Ctrl+C` copies nothing.
+    *Lesson:* the user's intent can be lost even when the clipboard is read
+    correctly; a path to an image file is worth one narrow conversion.
 
 ## Working on it
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 102 tests, no PowerShell, no display needed
+npm test               # 120 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 
@@ -497,7 +540,9 @@ history permanently).
 requests the MIME type the selection actually offered (a clipboard with only
 `text/plain;charset=utf-8` used to read as empty), a `wl-paste` that cannot reach
 the compositor is reported instead of treated as empty, unattachable image types
-fall through to text, and `alt+v` is a real fallback key on every platform.
+fall through to text, and `alt+v` is a real fallback key on every platform. A
+pasted path to an image file is attached as an image (`attachImagePaths`), for
+viewers whose "copy" action copies the path rather than the pixels.
 0.0.3 added the compiled Windows host (~4× faster start), the clipboard-history
 mirror, right-click removal with a footer confirmation, and the Windows Terminal
 paste-key hint.

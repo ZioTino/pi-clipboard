@@ -32,7 +32,9 @@ export type ClipboardSource =
   | "xsel"
   | "pbpaste"
   | "osascript"
-  | "native";
+  | "native"
+  /** The clipboard text was a path to an image file on disk. */
+  | "file-path";
 
 /** What a backend can do, so the caller can pick one without probing. */
 export interface BackendCapabilities {

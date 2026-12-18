@@ -38,6 +38,7 @@ import { CustomEditor } from "@earendil-works/pi-coding-agent";
 
 import {
   commandExists,
+  imageFromPastedPath,
   readClipboard,
   readClipboardHistory,
   readHistoryEntry,
@@ -313,6 +314,16 @@ async function applyPayload(state: SessionState, ctx: ExtensionContext, payload:
       return;
     }
     case "text": {
+      // A viewer that copies the file path rather than the pixels (COSMIC's
+      // image viewer is one) would otherwise insert a path into the prompt.
+      // Re-entering applyPayload keeps one image-attachment path for clipboard
+      // bytes and for file bytes alike. Skipped when attachImages is false:
+      // then the user asked for paths.
+      const settings = loadSettings();
+      if (settings.attachImages && settings.attachImagePaths) {
+        const fromPath = await imageFromPastedPath(payload.text);
+        if (fromPath) return applyPayload(state, ctx, fromPath);
+      }
       // pasteToEditor goes through pi's bracketed-paste handler, which ends the
       // paste at the first `ESC [ 2 0 1 ~`. An escape byte arriving *from the
       // clipboard* would therefore truncate the paste, so it is stripped.
@@ -1005,7 +1016,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         ctx.ui.notify(
           [
             `pi-clipboard: ${plan.description}`,
-            `attachImages=${current.attachImages} preview=${current.preview} inlinePreview=${current.inlinePreview} history=${current.history} claimPasteKey=${current.claimPasteKey} mirrorClipboard=${current.mirrorClipboard}`,
+            `attachImages=${current.attachImages} attachImagePaths=${current.attachImagePaths} preview=${current.preview} inlinePreview=${current.inlinePreview} history=${current.history} claimPasteKey=${current.claimPasteKey} mirrorClipboard=${current.mirrorClipboard}`,
             "Change with: /clipboard attachImages=false",
           ].join("\n"),
           "info",
@@ -1013,7 +1024,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         return;
       }
       const [key, rawValue] = argument.split(/[= ]/, 2);
-      const known = ["attachImages", "preview", "inlinePreview", "history", "claimPasteKey", "mirrorClipboard"] as const;
+      const known = ["attachImages", "attachImagePaths", "preview", "inlinePreview", "history", "claimPasteKey", "mirrorClipboard"] as const;
       if (!key || !known.includes(key as (typeof known)[number])) {
         ctx.ui.notify(`Unknown setting. Known: ${known.join(", ")}`, "warning");
         return;

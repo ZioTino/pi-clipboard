@@ -27,6 +27,18 @@ export interface ClipboardSettings {
    */
   attachImages: boolean;
   /**
+   * Attach an image when the clipboard holds its path as text.
+   *
+   * Some viewers copy the file path instead of the pixels (COSMIC's image
+   * viewer uses `Ctrl+Shift+C` for the path), so pressing paste on a picture
+   * would insert a path into the prompt. With this on, a single absolute path
+   * to an image file becomes an attachment, exactly as if the image had been
+   * copied. Only one line that names an existing image file qualifies; every
+   * other text still pastes as text. Ignored when `attachImages` is false,
+   * because then a path is what the user asked for.
+   */
+  attachImagePaths: boolean;
+  /**
    * Show a preview of a pasted image in the transcript after submitting.
    *
    * The attachment itself is invisible in the user message — pi renders the
@@ -77,6 +89,7 @@ export interface ClipboardSettings {
 
 const DEFAULTS: ClipboardSettings = {
   attachImages: true,
+  attachImagePaths: true,
   preview: true,
   inlinePreview: true,
   history: true,

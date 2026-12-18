@@ -14,9 +14,9 @@
  * deliberately.
  */
 
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { isWayland, planBackends, hasGraphicalSession, type Environment } from "./environment.ts";
 import { runClipboardCommand, commandExists } from "./exec.ts";
@@ -31,6 +31,18 @@ import type { ClipboardImage, ClipboardPayload, ClipboardSource, HistoryEntry } 
 const TOTAL_READ_BUDGET_MS = 8_000;
 const PROBE_TIMEOUT_MS = 1_200;
 const TEXT_TIMEOUT_MS = 3_000;
+
+/**
+ * Largest file accepted from a pasted path.
+ *
+ * Matches the attachment cap in `index.ts` (24 MB). A larger file is not
+ * converted and the path is pasted as text instead of reading a gigabyte into
+ * memory on a keypress.
+ */
+const MAX_PATH_IMAGE_BYTES = 24 * 1024 * 1024;
+
+/** A path is not a novel; anything longer is text that happens to exist. */
+const MAX_PATH_LENGTH = 4_096;
 
 /** MIME types a Linux clipboard tool may advertise for an image, best first. */
 const PREFERRED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"] as const;
@@ -701,6 +713,77 @@ export function isReadableFile(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Resolve clipboard text that is really a path to an image file on disk.
+ *
+ * Some viewers copy a file's *path* rather than its pixels: COSMIC's image
+ * viewer offers `Ctrl+Shift+C` for the file path and other actions for the
+ * image, and a file manager's "Copy" is a `text/uri-list` (handled elsewhere).
+ * Pasting `/home/me/Downloads/shot.jpeg` as text is a correct reading of the
+ * clipboard but not what the user meant by pressing paste on a picture, so
+ * that text is offered to this function first.
+ *
+ * Deliberately conservative: exactly one line, an absolute path (after `~`
+ * expansion and `file://` decoding), an existing regular file, and bytes whose
+ * signature is an image format pi can take. Anything else returns `null` and
+ * the text pastes unchanged — a path-shaped sentence must survive.
+ *
+ * Returns `null` rather than throwing for every failure: this runs inside the
+ * text branch of a paste, where "not an image path" is an ordinary answer.
+ */
+export async function imageFromPastedPath(text: string): Promise<ClipboardPayload | null> {
+  const path = pastedImagePath(text);
+  if (!path) return null;
+  let bytes: Buffer;
+  try {
+    const stats = statSync(path);
+    if (!stats.isFile() || stats.size === 0 || stats.size > MAX_PATH_IMAGE_BYTES) return null;
+    bytes = readFileSync(path);
+  } catch {
+    return null;
+  }
+  try {
+    const image = await normaliseImage(bytesToImage(new Uint8Array(bytes), "file-path"));
+    return { kind: "image", image };
+  } catch {
+    // Not a supported format, or a BMP pi could not convert: paste the path.
+    return null;
+  }
+}
+
+/**
+ * Extract a candidate path from one line of clipboard text, or `null`.
+ *
+ * Kept separate from the read so the acceptance rules are testable without a
+ * filesystem, and so a caller can ask "would this be treated as an image?"
+ * without reading the file.
+ */
+export function pastedImagePath(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > MAX_PATH_LENGTH) return null;
+  // One line only: a copied shell transcript or a message with a path in it is
+  // text, not a file the user meant to attach.
+  if (/[\r\n\0]/.test(trimmed)) return null;
+
+  let candidate = trimmed;
+  // A shell or terminal copy often wraps the path in quotes.
+  const quoted = /^(["'])(.*)\1$/s.exec(candidate);
+  if (quoted?.[2] !== undefined) candidate = quoted[2].trim();
+  if (!candidate) return null;
+
+  if (/^file:/i.test(candidate)) {
+    const resolved = fileUriToPath(candidate);
+    if (!resolved) return null;
+    candidate = resolved;
+  }
+
+  candidate = expandHome(candidate);
+  // A relative path would resolve against pi's cwd, which has nothing to do
+  // with what the clipboard's author saw. Only absolute paths are trusted.
+  if (!isAbsolute(candidate)) return null;
+  return candidate;
 }
 
 /** Whether a command exists; re-exported so the doctor command can probe tools. */
