@@ -677,9 +677,12 @@ has "Bypass 2FA" enabled.
 gh release create v0.0.N --title v0.0.N --notes-from-tag
 ```
 
-Author identity for this repo is the public GitHub account `ZioTino`. It is in
-every commit's metadata, so treat it as permanent unless history is rewritten
-(which would also invalidate published provenance links).
+Author identity for this repo is set **locally** to
+`ZioTino <39855999+ZioTino@users.noreply.github.com>` — the GitHub noreply
+address, so commits link to the account without exposing a personal address.
+Commits before 0.0.19 (and the 0.0.18 tarball's AGENTS.md) still carry the old
+personal address; that is permanent unless history is rewritten, which would
+also invalidate published provenance links.
 
 ## Status
 
