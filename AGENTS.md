@@ -616,9 +616,10 @@ history permanently).
 
 ## Status
 
-0.0.8 is published. It stops drawing transcript images in fullscreen, where
-pi's alt-screen renderer loses them, and shows the `[image · W×H]` caption
-instead; regular mode still draws them. `/clipboard-doctor` reports the mode.
+0.0.9 is published. The preview's edge follows the user surface's style
+(`tidy.userMessageStyle`, falling back to `tidy.style`), so a setup can frame
+your messages and pasted images while tool boxes stay rails. The fullscreen
+caption fallback from 0.0.8 is unchanged.
 
 0.0.7 fixed the 0.0.6 edge, which padded the rows an image covers and so made
 transcript pictures vanish (`Attached 1 image` over blank rows); image rows now
