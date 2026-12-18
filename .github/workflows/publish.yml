@@ -1,13 +1,11 @@
-# Publish to npm when a release tag is pushed.
+# Publish to npm when a release tag is pushed, with npm trusted publishing
+# (OIDC). Configure it on npmjs.com under the package's Settings -> Trusted
+# publishing: user/org ZioTino, repository pi-clipboard, workflow publish.yml,
+# environment name blank (this job declares none), and "Allow npm publish".
 #
-# Uses npm trusted publishing (OIDC): configure it on npmjs.com under the
-# package's Settings -> Trusted publishing with
-#   GitHub user/org: ZioTino
-#   Repository:      pi-clipboard
-#   Workflow file:   publish.yml
-#   Environment:     leave blank (this job declares none)
-# No NPM_TOKEN secret is needed; `id-token: write` is what lets npm verify the
-# workflow. Trusted publishing needs a recent npm, so it is upgraded first.
+# The checkout is a plain `git clone`: this repository uses the SHA-256 object
+# format and actions/checkout cannot fetch it (SHA-1 worktree, GitHub answers
+# "mismatched algorithms").
 name: Publish
 
 on:
@@ -21,7 +19,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the tag
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with:
           node-version: 24

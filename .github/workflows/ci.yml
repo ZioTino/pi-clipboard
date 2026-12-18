@@ -1,3 +1,6 @@
+# This repository uses the SHA-256 object format. actions/checkout initialises a
+# SHA-1 worktree and GitHub's server answers "mismatched algorithms", so the
+# checkout is a plain `git clone`, which negotiates the object format.
 name: CI
 
 on:
@@ -9,10 +12,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out
+        run: |
+          git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.ref }}"
+            git checkout --detach FETCH_HEAD
+          else
+            git checkout --detach "${{ github.sha }}"
+          fi
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run typecheck

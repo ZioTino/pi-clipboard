@@ -638,6 +638,12 @@ git push origin master && git push origin v0.0.N
 
 `git push` of the tag runs `.github/workflows/publish.yml`, which publishes to
 npm through **trusted publishing** (OIDC, `id-token: write`; no token secret).
+**GitHub Actions cannot check out this repository with `actions/checkout`:** it
+initialises a SHA-1 worktree and GitHub answers `mismatched algorithms` (or
+`couldn't find remote ref <64-hex>`), because the repo is SHA-256. Both workflows
+clone with `git clone` instead, which negotiates the object format. The
+alternative is migrating the repo to SHA-1.
+
 Configure it on npmjs.com under the package's Settings -> Trusted publishing:
 user/org `ZioTino`, repository `pi-clipboard`, workflow `publish.yml`, and leave
 the environment name blank unless the workflow declares one. `prepublishOnly`
