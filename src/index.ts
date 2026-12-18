@@ -905,10 +905,10 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
   // pending preview, which is rebuilt for each paste, keeps drawing.
   pi.registerEntryRenderer(SENT_PREVIEW_ENTRY, (entry, _options, theme) =>
     renderSentPreview(entry.data as ReturnType<typeof toSentPreviewData>, theme, {
-      inline: loadSettings().inlinePreview && !isFullscreenMode(),
-      // Fullscreen draws the attachment as a caption line directly under the
-      // message; an edge around a single dim line would make it a second block.
-      frame: loadSettings().frameImages && !isFullscreenMode(),
+      inline: loadSettings().inlinePreview,
+      frame: loadSettings().frameImages,
+      // Fullscreen still frames the picture: its renderer writes text rows
+      // first and image rows last, so the bars cannot erase it.
       closed: isFullscreenMode(),
     }),
   );
@@ -1110,9 +1110,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
       lines.push(`Clipboard history: ${plan.history ? "available" : "not available"}`);
       lines.push(`Inline images: ${terminalSupportsImages() ? "yes" : "no (text previews)"}`);
       if (isFullscreenMode()) {
-        // The pending preview still draws; only the transcript entry falls back,
-        // because pi's alt-screen renderer cannot keep a picture in scrollback.
-        lines.push("TUI mode: fullscreen (sent images are captioned, not drawn)");
+        lines.push("TUI mode: fullscreen");
       } else {
         lines.push("TUI mode: regular");
       }

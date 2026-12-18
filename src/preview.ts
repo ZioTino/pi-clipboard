@@ -286,7 +286,9 @@ export function renderSentPreview(
           image.data,
           image.mimeType,
           { fallbackColor: (text: string) => theme.fg("dim", text) },
-          { maxWidthCells: 48 },
+          // Smaller than the pending preview: this row lives in the transcript
+          // under the message, where a full-size picture pushes the reply away.
+          { maxWidthCells: 36 },
         ),
       );
     }

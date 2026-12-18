@@ -206,17 +206,15 @@ With `"tidy": { "style": "frame" }` in `~/.pi/agent/settings.json` the same box 
 
 The shape follows pi-tidy's **user surface** — `userMessageStyle`, falling back to the global `style` (`rail` or `frame`) — and the colour follows `messageBorderColors.user` (the image belongs to your message, so the `custom` warning colour would be wrong). Without pi-tidy — or with `"tidy": { "enabled": false }` — the fallback is a rail in the theme's `border` colour. `frameImages=false` removes the edge entirely.
 
-The rows a picture occupies are passed through to the terminal untouched: pi-tui counts an image's height by scanning forward while the rows under it are empty, so padding them (which the edge does to every text row) made the picture vanish on the next redraw. In **regular** mode the side bars are therefore skipped on the picture's own rows (the image covers them anyway). In **fullscreen** the renderer paints images after the text, so the frame closes all the way around the pending preview's picture.
+The rows a picture occupies are passed through to the terminal untouched: pi-tui counts an image's height by scanning forward while the rows under it are empty, so padding them (which the edge does to every text row) made the picture vanish on the next redraw. In **regular** mode the side bars are therefore skipped on the picture's own rows (the image covers them anyway). In **fullscreen** the renderer paints images after the text, so the frame closes all the way around the picture (the pending preview and the sent entry alike).
 
-The transcript entry is appended **under** the user's message (not above it) and has no heading of its own: the first row is the `[image · W×H]` caption, with the picture below it in regular mode. In fullscreen the caption is not framed, so it reads as part of the message rather than as a second block.
+The transcript entry is appended **under** the user's message (not above it) and has no heading of its own: the first row is the `[image · W×H]` caption, with the picture below it (36 cells wide) in both modes. It reads as part of the message rather than as a second block.
 
 pi-tidy cannot draw these edges itself: it patches pi's own message and tool components and has no hook for a third-party widget or entry renderer. So pi-clipboard reads tidy's settings rather than asking tidy to style it; a config change lands on the next paste, when the preview is rebuilt.
 
 ## Fullscreen mode
 
-pi's default `tuiMode` is `fullscreen` (the alternate screen). **In fullscreen a sent image is captioned, not drawn** — you get `[image · 1280×720]` directly under your message instead of a picture (unframed, so it reads as part of the message). This is a pi-tui limitation, not a setting: the fullscreen renderer deletes the image placement it just drew and re-places it from a cache whose data it no longer has, so the rows stay blank (measured on WezTerm; regular mode draws the same entry correctly). The **pending preview above the editor still shows the picture**, so you can check the paste before sending.
-
-To see sent images, switch the renderer: `/settings` → **TUI mode** → `regular` (or `"tuiMode": "regular"` in `~/.pi/agent/settings.json`, or `pi --tui-mode regular`). `/clipboard-doctor` prints the current mode.
+pi's default `tuiMode` is `fullscreen` (the alternate screen). Images are drawn in both modes now; the difference is the edge: fullscreen frames the picture all the way around (its renderer paints text before images), while regular mode leaves the picture's own rows open (it draws in line order and needs those rows empty). `/settings` → **TUI mode** switches; `/clipboard-doctor` prints the mode.
 
 ## Commands
 

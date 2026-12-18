@@ -10,11 +10,10 @@ import { isFullscreenMode, modeFromArgv } from "../src/pi-mode.ts";
 import { SENT_PREVIEW_ENTRY, renderSentPreview } from "../src/preview.ts";
 
 /**
- * Fullscreen (alt-screen) mode cannot keep a picture in a transcript entry:
- * pi's renderer deletes the Kitty placement every frame and re-places it from a
- * cache whose data is gone, so the entry is `Attached 1 image` over blank rows.
- * The entry therefore falls back to its caption in fullscreen; the pending
- * preview, which is rebuilt for every paste, still draws.
+ * Fullscreen (alt-screen) is detected because it decides how the entry is
+ * framed: its renderer paints text rows first and image rows last, so the edge
+ * may close around the picture there, while regular mode must leave the
+ * picture's rows bare. The picture itself is drawn in both modes.
  *
  * Detection has no extension API to call, so it mirrors pi: `--tui-mode` wins
  * over `settings.json`, project settings win over global, default fullscreen.
@@ -152,16 +151,16 @@ async function entryRenderer(mode: "regular" | "fullscreen"): Promise<EntryHarne
   };
 }
 
-test("the entry renderer draws no picture in fullscreen and one in regular mode", async () => {
+test("the entry renderer draws the picture in both modes, with its caption", async () => {
   setCapabilities({ images: "kitty", trueColor: true, hyperlinks: true });
 
   const fullscreen = await entryRenderer("fullscreen");
   const inFullscreen = fullscreen.render(theme).join("\n");
-  assert.doesNotMatch(inFullscreen, /\x1b_G/, "the alt-screen renderer cannot paint a transcript image");
-  assert.match(inFullscreen, /\[image · 10×20\]/);
-  assert.doesNotMatch(inFullscreen, /[╭│─]/, "a single caption line gets no second box");
+  assert.match(inFullscreen, /\x1b_G/);
+  assert.match(inFullscreen, /\[image · 10×20\]/, "the caption stays above the picture");
 
   const regular = await entryRenderer("regular");
   const inRegular = regular.render(theme).join("\n");
   assert.match(inRegular, /\x1b_G/);
+  assert.match(inRegular, /\[image · 10×20\]/);
 });

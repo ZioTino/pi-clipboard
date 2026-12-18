@@ -210,30 +210,27 @@ because a suffix after the escape would be printed at the image's own top-left
 cell (`C=1` leaves the cursor there). Verified in a fullscreen pty: the pending
 preview's frame is closed on all rows, with the image escaping at column 3.
 
-### A fullscreen transcript cannot keep a Kitty picture
+### Fullscreen re-places images; the 0.0.6 blank entry was our padding, not the mode
 
-pi's default `tuiMode` is `fullscreen` (alternate screen). In that renderer a
-transcript image is transmitted once, then every frame deletes all placements
-(`ESC_Ga=d,d=a`) and re-places it with a placement-only command
-(`ESC_Ga=p,…`); on WezTerm the result is `Attached 1 image` over twenty blank
-rows. Measured in a captured pty with pi 1.10 and the same PNG: fullscreen has
-one transmission and a delete/re-place per frame; `--tui-mode regular` has one
-transmission and no deletes, and the picture renders. The pending preview
-survives in fullscreen because its widget component is rebuilt (fresh image id
-and a full transmission) for each paste.
+pi's default `tuiMode` is `fullscreen` (alternate screen). Its renderer transmits
+a transcript image once, then deletes all placements (`ESC_Ga=d,d=a`) every
+frame and re-places it with a placement-only command (`ESC_Ga=p,…`). Lowercase
+`d=a` keeps the image data (kitty spec; WezTerm's `kitty_remove_all_placements`
+only frees data for the uppercase variant), so placement reuse is sound.
 
-Extension code has no API for the renderer mode, and `process.argv`/settings are
-the only sources. `pi-mode.ts` mirrors pi's reading: `--tui-mode` wins over
-`tuiMode` in `settings.json`, project settings win over global, and the default
-is fullscreen.
+0.0.8 shipped a caption-only fallback in fullscreen because a user's transcript
+entry was blank there. That was a misdiagnosis: the blank entry was 0.0.6's
+padded image rows, and the user's running session had not reloaded 0.0.7 when
+they retested. 0.0.12 draws the picture in fullscreen again, and the closed
+frame relies on the same renderer behaviour (`drawKittyImagesLast`): text rows
+including the placeholder bars are written first, images last. Verified in a
+captured fullscreen pty before release: one `c=36` transmission, the entry's
+frame closed on every row, caption under the user message.
 
-**Consequence:** the transcript entry passes `inline: false` in fullscreen and
-shows its `[image · W×H]` caption instead; the pending preview keeps drawing.
-`/clipboard-doctor` reports the mode. The entry is also appended **after** the
-user message, on `before_provider_request`, and carries no heading or frame in
-fullscreen, so the caption reads as part of the message. `turn_start` was
-measured to still be too early: the caption landed above the message there. Do not try to fix this by re-padding or
-re-emitting rows — the renderer replaces the whole placement.
+**Consequence:** draw the picture in both modes; use `isFullscreenMode()` only to
+choose the closed frame. The entry is appended **after** the user message on
+`before_provider_request` and has no heading. `turn_start` was measured to still
+be too early (the caption landed above the message).
 
 ### `xsel` has no `--target`
 
@@ -629,9 +626,9 @@ history permanently).
 
 ## Status
 
-0.0.11 is published. The transcript attachment lands directly under the user's
-message on `before_provider_request`, has no duplicate `Attached N images`
-heading, and in fullscreen is an unframed caption line — one visual turn.
+0.0.12 is published. The sent image is drawn again in fullscreen (smaller, and
+inside a closed frame), directly under the user's message; the 0.0.8 caption
+fallback was based on a 0.0.6 measurement and is gone.
 
 0.0.10 is published. In fullscreen the pending preview's frame now closes
 around the picture (the alt-screen paints images after text, so the bars cannot
