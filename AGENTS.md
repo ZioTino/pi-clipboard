@@ -536,13 +536,15 @@ history permanently).
 
 ## Status
 
-0.0.4 is published. Since 0.0.3 it fixes native Wayland: the text branch now
-requests the MIME type the selection actually offered (a clipboard with only
-`text/plain;charset=utf-8` used to read as empty), a `wl-paste` that cannot reach
-the compositor is reported instead of treated as empty, unattachable image types
-fall through to text, and `alt+v` is a real fallback key on every platform. A
-pasted path to an image file is attached as an image (`attachImagePaths`), for
-viewers whose "copy" action copies the path rather than the pixels.
+0.0.5 is published. Since 0.0.4 it attaches a pasted path to an image file as
+the image (`attachImagePaths`), for viewers whose "copy" action copies the path
+rather than the pixels.
+
+0.0.4 fixed native Wayland: the text branch now requests the MIME type the
+selection actually offered (a clipboard with only `text/plain;charset=utf-8`
+used to read as empty), a `wl-paste` that cannot reach the compositor is
+reported instead of treated as empty, unattachable image types fall through to
+text, and `alt+v` is a real fallback key on every platform.
 0.0.3 added the compiled Windows host (~4× faster start), the clipboard-history
 mirror, right-click removal with a footer confirmation, and the Windows Terminal
 paste-key hint.
