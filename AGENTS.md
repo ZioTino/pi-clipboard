@@ -641,7 +641,15 @@ npm (needs the `NPM_TOKEN` repository secret; `prepublishOnly` runs typecheck an
 tests again). `pi install npm:pi-clipboard` then picks it up, and the
 `pi-package` keyword lists it at <https://pi.dev/packages>.
 
-**Publishing needs a 2FA-capable credential.** npm refuses `PUT` with
+**Publishing needs a credential with the right scope and bypass.** A granular
+token created for a scope (`@ziotino`) cannot publish an unscoped package at all,
+and `bypass_2fa: false` makes every publish demand a 2FA code. Check with the
+registry (redacting the token): `curl -H "Authorization: Bearer $TOKEN"
+https://registry.npmjs.org/-/npm/v1/tokens` lists `bypass_2fa`, `permissions` and
+`scopes`. A token with `scopes: @ziotino` was the actual cause here, and the 403
+message only mentioned 2FA.
+
+npm refuses `PUT` with
 
 ```
 403 ... Two-factor authentication or granular access token with bypass 2fa
