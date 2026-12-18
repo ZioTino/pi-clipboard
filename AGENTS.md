@@ -615,23 +615,17 @@ history permanently).
 
 ## Status
 
-0.0.7 is published. It fixes the 0.0.6 edge, which padded the rows an image
-covers and so made transcript pictures vanish (`Attached 1 image` over blank
-rows); image rows now pass through untouched.
+0.0.8 is published. It stops drawing transcript images in fullscreen, where
+pi's alt-screen renderer loses them, and shows the `[image · W×H]` caption
+instead; regular mode still draws them. `/clipboard-doctor` reports the mode.
+
+0.0.7 fixed the 0.0.6 edge, which padded the rows an image covers and so made
+transcript pictures vanish (`Attached 1 image` over blank rows); image rows now
+pass through untouched.
 
 0.0.6 added the edge itself: the preview and transcript image follow pi-tidy's
 `style` and `messageBorderColors.user` (rail by default, `border` colour without
 tidy), and `frameImages=false` turns it off.
-
-0.0.5 added `attachImagePaths`: a pasted path to an image file is attached as
-the image, for viewers whose "copy" action copies the path rather than the
-pixels.
-
-0.0.4 fixed native Wayland: the text branch now requests the MIME type the
-selection actually offered (a clipboard with only `text/plain;charset=utf-8`
-used to read as empty), a `wl-paste` that cannot reach the compositor is
-reported instead of treated as empty, unattachable image types fall through to
-text, and `alt+v` is a real fallback key on every platform.
 0.0.3 added the compiled Windows host (~4× faster start), the clipboard-history
 mirror, right-click removal with a footer confirmation, and the Windows Terminal
 paste-key hint.
