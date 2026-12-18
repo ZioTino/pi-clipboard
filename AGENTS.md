@@ -641,6 +641,19 @@ npm (needs the `NPM_TOKEN` repository secret; `prepublishOnly` runs typecheck an
 tests again). `pi install npm:pi-clipboard` then picks it up, and the
 `pi-package` keyword lists it at <https://pi.dev/packages>.
 
+**Publishing needs a 2FA-capable credential.** npm refuses `PUT` with
+
+```
+403 ... Two-factor authentication or granular access token with bypass 2fa
+enabled is required to publish packages
+```
+
+even after `npm login` with an OTP: the login code authenticates the session,
+not the publish, and a token in `~/.npmrc` makes npm skip the OTP prompt. Use a
+**classic Automation token** (bypasses 2FA, also what `NPM_TOKEN` needs) or run
+`npm publish --otp=<code>` with a fresh code. A granular token only works if it
+has "Bypass 2FA" enabled.
+
 `gh` (keyring auth) can create the GitHub release for the tag:
 
 ```
