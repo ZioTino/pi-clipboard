@@ -13,6 +13,11 @@ import assert from "node:assert/strict";
  * both surfaces separately, which is the only way to see the difference.
  */
 
+// The extension warns on session_start when the terminal cannot draw images.
+// Pin an image-capable protocol so the assertion about the quiet paste does not
+// depend on the machine running the tests (GitHub's runner has no terminal).
+process.env.PI_IMAGE_PROTOCOL = "kitty";
+
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
   "base64",

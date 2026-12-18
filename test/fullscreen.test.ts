@@ -19,6 +19,13 @@ import { SENT_PREVIEW_ENTRY, renderSentPreview } from "../src/preview.ts";
  * over `settings.json`, project settings win over global, default fullscreen.
  */
 
+// The edge's shape comes from pi-tidy's settings in pi's settings.json. Pin it
+// to "frame" for the user surface, or a machine without those settings renders
+// a rail and the frame assertion below fails (that is what CI hit).
+const frameAgentDir = mkdtempSync(join(tmpdir(), "pi-clipboard-fullscreen-"));
+writeFileSync(join(frameAgentDir, "settings.json"), JSON.stringify({ tidy: { style: "rail", userMessageStyle: "frame" } }));
+process.env.PI_CODING_AGENT_DIR = frameAgentDir;
+
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const ENTRY = { images: [{ data: PNG, mimeType: "image/png", width: 10, height: 20 }] };
 const theme = { fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text };
