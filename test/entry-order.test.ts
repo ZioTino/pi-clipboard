@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { SENT_PREVIEW_ENTRY } from "../src/preview.ts";
+import { extensionVersion } from "../src/index.ts";
 
 /**
  * The transcript entry is appended on the first `before_provider_request`, not
@@ -88,6 +89,12 @@ async function harness(): Promise<Harness> {
     appended,
   };
 }
+
+test("the doctor can report the code that is actually loaded", () => {
+  // A session started before a change keeps the old module until `/reload`;
+  // the version in `/clipboard-doctor` is how the user tells.
+  assert.match(extensionVersion(), /^\d+\.\d+\.\d+$/);
+});
 
 test("the attachment is recorded at submit but appended only once the message exists", async () => {
   const h = await harness();

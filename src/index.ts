@@ -33,6 +33,8 @@
  * the prompt on submit. See `queue.ts` for why the marker is the contract.
  */
 
+import { readFileSync } from "node:fs";
+
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { CustomEditor } from "@earendil-works/pi-coding-agent";
 
@@ -62,6 +64,22 @@ const STATUS_KEY = "pi-clipboard";
 const PREVIEW_WIDGET_KEY = "pi-clipboard-preview";
 const PROGRESS_WIDGET_KEY = "pi-clipboard-progress";
 const MAX_IMAGE_BYTES = 24 * 1024 * 1024;
+
+/**
+ * The version of the code that is actually loaded.
+ *
+ * `/reload` re-imports the extension from disk, but a session started before a
+ * change keeps the old module until it does. Printing this in the doctor output
+ * answers "did my reload take effect?" without guessing.
+ */
+export function extensionVersion(): string {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: unknown };
+    return typeof pkg.version === "string" ? pkg.version : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
 
 /**
  * Marks an editor factory as ours.
@@ -1104,7 +1122,8 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
   pi.registerCommand("clipboard-doctor", {
     description: "Show which clipboard backends are available on this machine",
     handler: async (_args, ctx) => {
-      const lines: string[] = [`Platform: ${plan.description}`];
+      const lines: string[] = [`pi-clipboard ${extensionVersion()}`];
+      lines.push(`Platform: ${plan.description}`);
       lines.push(`Backend order: ${plan.order.join(" → ")}`);
       lines.push(`Clipboard history: ${plan.history ? "available" : "not available"}`);
       lines.push(`Inline images: ${terminalSupportsImages() ? "yes" : "no (text previews)"}`);

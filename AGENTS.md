@@ -539,7 +539,7 @@ Kept because the same shape will recur.
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 154 tests, no PowerShell, no display needed
+npm test               # 155 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 
@@ -644,6 +644,9 @@ Author identity for this repo is set locally to
 history permanently).
 
 ## Status
+
+0.0.16 is published. `/clipboard-doctor` prints the loaded extension version, so
+"did my `/reload` take effect?" is answerable instead of guessed.
 
 0.0.15 is published. The sent transcript entry tiles multiple images side by
 side (the same grid and wrap as the pre-send preview) instead of stacking them.
