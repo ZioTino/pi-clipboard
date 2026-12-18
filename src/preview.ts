@@ -322,6 +322,20 @@ export function renderSentPreview(
   // caption already says.
   const container = new Container();
   const showPictures = options.inline && terminalSupportsImages();
+  const maxWidthCells = options.maxWidthCells ?? 28;
+
+  if (data.images.length > 1) {
+    // The same tiles as the pre-send preview: side by side, wrapping when the
+    // width runs out, so a message with several pictures does not become a
+    // tall stack in the transcript.
+    container.addChild(
+      new ImageGrid(
+        data.images.map((image) => createSentTile(image, theme, showPictures, maxWidthCells)),
+        2,
+      ),
+    );
+    return withEdge(container, theme, options.frame, options.closed);
+  }
 
   for (const image of data.images) {
     const dimensions = image.width && image.height ? ` · ${image.width}×${image.height}` : "";
@@ -334,12 +348,35 @@ export function renderSentPreview(
           { fallbackColor: (text: string) => theme.fg("dim", text) },
           // The size comes from the `imageCells` setting; the transcript row
           // lives under the message, where a large picture pushes the reply away.
-          { maxWidthCells: options.maxWidthCells ?? 28 },
+          { maxWidthCells },
         ),
       );
     }
   }
   return withEdge(container, theme, options.frame, options.closed);
+}
+
+/** One sent picture and its caption, for the side-by-side grid. */
+function createSentTile(
+  image: SentPreviewData["images"][number],
+  theme: RendererTheme,
+  showPictures: boolean,
+  maxWidthCells: number,
+): Component {
+  const dimensions = image.width && image.height ? ` · ${image.width}×${image.height}` : "";
+  const tile = new Container();
+  tile.addChild(new Text(theme.fg("dim", `[image${dimensions}]`), 0, 0));
+  if (showPictures) {
+    tile.addChild(
+      new Image(
+        image.data,
+        image.mimeType,
+        { fallbackColor: (text: string) => theme.fg("dim", text) },
+        { maxWidthCells },
+      ),
+    );
+  }
+  return tile;
 }
 
 /** Build the entry payload from queued images. */

@@ -539,7 +539,7 @@ Kept because the same shape will recur.
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 153 tests, no PowerShell, no display needed
+npm test               # 154 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 
@@ -644,6 +644,9 @@ Author identity for this repo is set locally to
 history permanently).
 
 ## Status
+
+0.0.15 is published. The sent transcript entry tiles multiple images side by
+side (the same grid and wrap as the pre-send preview) instead of stacking them.
 
 0.0.14 is published. The pending preview tiles several images side by side and
 wraps when the width runs out; each tile is its caption over its picture.

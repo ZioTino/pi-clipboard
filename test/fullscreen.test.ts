@@ -94,6 +94,21 @@ test("the entry has no second heading", () => {
   assert.doesNotMatch(rendered, /Attached/);
 });
 
+test("two sent images are tiled side by side, not stacked", () => {
+  setCapabilities({ images: "kitty", trueColor: true, hyperlinks: true });
+  const two = { images: [ENTRY.images[0]!, { ...ENTRY.images[0]!, width: 20, height: 20 }] };
+  const lines = renderSentPreview(two, theme, { inline: true, frame: true })?.render(80) ?? [];
+  const text = lines.join("\n");
+
+  // Both captions on one row, both image escapes on the next.
+  const captionRow = lines.findIndex((line) => line.includes("[image · 10×20]") && line.includes("[image · 20×20]"));
+  assert.ok(captionRow >= 0, "captions share a row");
+  const anchors = lines[captionRow + 1] ?? "";
+  assert.equal(anchors.split("\x1b_G").length - 1, 2, "both pictures anchor on one row");
+  assert.match(text, /\[image · 10×20\]/);
+  assert.match(text, /\[image · 20×20\]/);
+});
+
 // ── the extension wiring ───────────────────────────────────────────────────
 
 interface EntryHarness {
