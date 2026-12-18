@@ -1,5 +1,10 @@
 # pi-clipboard
 
+[![npm](https://img.shields.io/npm/v/pi-clipboard.svg)](https://www.npmjs.com/package/pi-clipboard)
+[![downloads](https://img.shields.io/npm/dm/pi-clipboard.svg)](https://www.npmjs.com/package/pi-clipboard)
+[![license](https://img.shields.io/npm/l/pi-clipboard.svg)](LICENSE)
+[![pi package](https://img.shields.io/badge/pi-package-blue)](https://pi.dev/packages/pi-clipboard)
+
 Native clipboard **image paste** for the [pi coding agent](https://github.com/earendil-works/pi): press the paste key, get a real image attachment with an inline preview — on WSL, Linux, macOS, and Windows.
 
 Built because every clipboard extension available at the time failed on WSL, and the failure is invisible: the clipboard really does hold a screenshot, the tools really do report nothing, and there is no error to search for.
@@ -61,6 +66,14 @@ Removal confirmation is a short footer message (`removed [Image #1]`) rather tha
 On submit, the marker is replaced by an actual image block in the message, and a transcript entry keeps the picture visible — pi renders a user message as text only, so otherwise there is no confirmation the model ever got it.
 
 ## Install
+
+From npm (appears in the [Pi package gallery](https://pi.dev/packages/pi-clipboard)):
+
+```bash
+pi install npm:pi-clipboard
+```
+
+Or pinned to a release tag:
 
 ```bash
 pi install git:github.com/ZioTino/pi-clipboard@v0.0.16

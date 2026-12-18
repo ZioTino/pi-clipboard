@@ -624,7 +624,8 @@ demultiplex concurrent requests.
 
 ## Releasing
 
-Version lives in `package.json`. The repo is **SHA-256**; a SHA-1 clone cannot
+Version lives in `package.json`, and `CHANGELOG.md` gets a `## [0.0.N]` entry
+(pi shows it after an update). The repo is **SHA-256**; a SHA-1 clone cannot
 push to it.
 
 ```
@@ -633,11 +634,18 @@ npx tsc --noEmit && npm test
 git add -A && git commit -m "…"
 git tag -a v0.0.N -m "…"
 git push origin master && git push origin v0.0.N
-pi install git:github.com/ZioTino/pi-clipboard@v0.0.N
 ```
 
-A GitHub *Release* needs an API token; an SSH key can push a tag but cannot create
-one. The tag alone is enough for `pi install`.
+`git push` of the tag runs `.github/workflows/publish.yml`, which publishes to
+npm (needs the `NPM_TOKEN` repository secret; `prepublishOnly` runs typecheck and
+tests again). `pi install npm:pi-clipboard` then picks it up, and the
+`pi-package` keyword lists it at <https://pi.dev/packages>.
+
+`gh` (keyring auth) can create the GitHub release for the tag:
+
+```
+gh release create v0.0.N --title v0.0.N --notes-from-tag
+```
 
 Author identity for this repo is set locally to
 `ZioTino <m.chiodaiolo@gmail.com>` (a public personal address, so it is in the

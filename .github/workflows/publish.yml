@@ -1,0 +1,29 @@
+# Publish to npm when a release tag is pushed.
+#
+# Requires an npm automation token in the repository secret NPM_TOKEN
+# (Settings -> Secrets and variables -> Actions). Provenance also needs the
+# id-token permission below.
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm ci
+      # prepublishOnly runs the type check and the test suite.
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
