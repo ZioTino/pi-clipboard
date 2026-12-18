@@ -396,6 +396,10 @@ function refreshPreviewWidget(state: SessionState, ctx: ExtensionContext): void 
         createImagePreview(images, theme, {
           inline: settings.inlinePreview,
           frame: settings.frameImages,
+          // Fullscreen paints images after the text, so the frame can close
+          // around the picture; regular mode cannot (the bars would be drawn
+          // over it), so its picture rows keep the gap.
+          closed: isFullscreenMode(),
           maxWidthCells: 44,
           title: images.length === 1 ? "Image ready to send" : `${images.length} images ready to send`,
           removeHint: clickable
@@ -888,6 +892,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
     renderSentPreview(entry.data as ReturnType<typeof toSentPreviewData>, theme, {
       inline: loadSettings().inlinePreview && !isFullscreenMode(),
       frame: loadSettings().frameImages,
+      closed: isFullscreenMode(),
     }),
   );
 

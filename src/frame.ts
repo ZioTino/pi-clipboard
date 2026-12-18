@@ -50,6 +50,15 @@ export type FrameStyle = "rail" | "frame" | "off";
 export interface FrameLook {
   style: Exclude<FrameStyle, "off">;
   paint(text: string): string;
+  /**
+   * Draw the side bars even on the rows a picture occupies.
+   *
+   * Only safe when the renderer paints images after the text of the frame (pi's
+   * fullscreen/alt-screen does), otherwise the bars are written over the
+   * picture — the 0.0.6 bug. Off in regular mode, where the picture is drawn in
+   * line order and must keep its placeholder rows empty.
+   */
+  closed?: boolean;
 }
 
 export interface TidyFrameConfig {
@@ -102,9 +111,13 @@ export function readTidyFrameConfig(settingsPath = join(agentDir(), "settings.js
  * Returns `null` for `off` so the caller can skip the wrapper entirely rather
  * than render a component that adds nothing.
  */
-export function resolveFrameLook(theme: RendererTheme, config = readTidyFrameConfig()): FrameLook | null {
+export function resolveFrameLook(
+  theme: RendererTheme,
+  config = readTidyFrameConfig(),
+  closed = false,
+): FrameLook | null {
   if (config.style === "off") return null;
-  return { style: config.style, paint: makePaint(theme, config.color) };
+  return { style: config.style, paint: makePaint(theme, config.color), closed };
 }
 
 /**
@@ -224,10 +237,21 @@ export class Framed implements Component {
       }
     }
 
+    const bars = style === "frame";
     const rows = lines.map((line, index) => {
-      if (imageRows.has(index)) return isImageLine(line) ? line : "";
+      if (imageRows.has(index)) {
+        if (!this.look.closed) return isImageLine(line) ? line : "";
+        // The anchor line cannot carry the right bar after the image: `C=1`
+        // leaves the cursor at the image's first cell, so a suffix would be
+        // printed over the picture's top-left corner. Draw the bar first, at
+        // its absolute column, then come back to where the picture starts.
+        if (isImageLine(line)) {
+          return `${paint("│")} \x1b[${Math.max(1, width)}G${paint("│")}\x1b[3G${line}`;
+        }
+        return `${paint("│")} ${fit("", inner)} ${paint("│")}`;
+      }
       const body = ` ${fit(line, inner)} `;
-      return style === "frame" ? `${paint("│")}${body}${paint("│")}` : body;
+      return bars ? `${paint("│")}${body}${paint("│")}` : body;
     });
     const top = style === "frame" ? paint(`╭${`─`.repeat(width - 2)}╮`) : paint(`─`.repeat(width));
     const bottom = style === "frame" ? paint(`╰${`─`.repeat(width - 2)}╯`) : paint(`─`.repeat(width));

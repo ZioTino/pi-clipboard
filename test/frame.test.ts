@@ -133,6 +133,30 @@ test("a frame draws rounded corners and side bars", () => {
   assert.deepEqual(lines, ["╭───────╮", "│ hello │", "│ hi    │", "╰───────╯"]);
 });
 
+test("a closed frame draws its sides around the picture's rows, in fullscreen style", () => {
+  // Fullscreen paints images after the text, so the picture's rows can carry
+  // bars. The anchor row gets the left bar only: a suffix would be printed at
+  // the image's own top-left cell. The blank rows under it get both bars.
+  const kitty = "\x1b_Ga=T,f=100,C=1,c=2,r=3,i=7;QUJD\x1b\\";
+  const lines = new Framed(child(["hi", kitty, "", ""]), { style: "frame", paint: (t) => t, closed: true }).render(9);
+
+  assert.equal(lines[0], "╭───────╮");
+  assert.equal(lines[1], "│ hi    │");
+  // Left bar, the right bar at its absolute column, back to column 3, picture.
+  assert.equal(lines[2], `│ \x1b[9G│\x1b[3G${kitty}`);
+  assert.equal(lines[3], "│       │");
+  assert.equal(lines[4], "│       │");
+  assert.equal(lines[5], "╰───────╯");
+});
+
+test("the default frame leaves the picture's rows bare, as regular mode needs", () => {
+  const kitty = "\x1b_Ga=T,f=100,C=1,c=2,r=3,i=7;QUJD\x1b\\";
+  const lines = new Framed(child([kitty, ""]), { style: "frame", paint: (t) => t }).render(10);
+
+  assert.equal(lines[1], kitty, "the anchor line is untouched");
+  assert.equal(lines[2], "", "the placeholder stays empty so pi-tui counts the image");
+});
+
 test("content wider than the inner width is clipped, not allowed to break the frame", () => {
   const lines = new Framed(child(["0123456789"]), { style: "frame", paint: (t) => t }).render(8);
   assert.equal(lines[1]?.startsWith("│ 0"), true);

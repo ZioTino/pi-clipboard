@@ -116,6 +116,12 @@ export interface PreviewOptions {
    * `false` is the plain, chrome-free widget that shipped before 0.0.6.
    */
   frame?: boolean;
+  /**
+   * Draw the side bars on the picture's own rows too. Only when the renderer
+   * paints images after text (pi's fullscreen); regular mode must not, or the
+   * bars overwrite the picture (see `frame.ts`).
+   */
+  closed?: boolean;
   maxWidthCells?: number;
   title?: string;
   /**
@@ -199,7 +205,7 @@ export function createImagePreview(
       container.addChild(options.onRemove ? rightClickToRemove(picture, () => options.onRemove?.(image)) : picture);
     }
   }
-  return withEdge(container, theme, options.frame);
+  return withEdge(container, theme, options.frame, options.closed);
 }
 
 /**
@@ -210,9 +216,14 @@ export function createImagePreview(
  * keystroke. A config change therefore lands on the next paste or removal,
  * which is when the widget is rebuilt anyway.
  */
-function withEdge(component: Component, theme: RendererTheme, enabled: boolean | undefined): Component {
+function withEdge(
+  component: Component,
+  theme: RendererTheme,
+  enabled: boolean | undefined,
+  closed = false,
+): Component {
   if (enabled === false) return component;
-  const look = resolveFrameLook(theme);
+  const look = resolveFrameLook(theme, undefined, closed);
   return look ? new Framed(component, look) : component;
 }
 
@@ -255,7 +266,7 @@ function rightClickToRemove(component: Component, onRemove: () => void): Compone
 export function renderSentPreview(
   data: SentPreviewData | undefined,
   theme: RendererTheme,
-  options: { inline: boolean; frame?: boolean },
+  options: { inline: boolean; frame?: boolean; closed?: boolean },
 ): Component | undefined {
   if (!data || !Array.isArray(data.images) || data.images.length === 0) return undefined;
 
@@ -285,7 +296,7 @@ export function renderSentPreview(
       container.addChild(new Text(theme.fg("dim", `[image${dimensions}]`), 0, 0));
     }
   }
-  return withEdge(container, theme, options.frame);
+  return withEdge(container, theme, options.frame, options.closed);
 }
 
 /** Build the entry payload from queued images. */
