@@ -585,9 +585,13 @@ history permanently).
 
 ## Status
 
-0.0.6 is published. Since 0.0.5 the preview and transcript image get an edge
-that follows pi-tidy's `style` and `messageBorderColors.user` (rail by default,
-`border` colour without tidy), and `frameImages=false` turns it off.
+0.0.7 is published. It fixes the 0.0.6 edge, which padded the rows an image
+covers and so made transcript pictures vanish (`Attached 1 image` over blank
+rows); image rows now pass through untouched.
+
+0.0.6 added the edge itself: the preview and transcript image follow pi-tidy's
+`style` and `messageBorderColors.user` (rail by default, `border` colour without
+tidy), and `frameImages=false` turns it off.
 
 0.0.5 added `attachImagePaths`: a pasted path to an image file is attached as
 the image, for viewers whose "copy" action copies the path rather than the

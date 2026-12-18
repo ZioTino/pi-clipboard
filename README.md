@@ -63,7 +63,7 @@ On submit, the marker is replaced by an actual image block in the message, and a
 ## Install
 
 ```bash
-pi install git:github.com/ZioTino/pi-clipboard@v0.0.6
+pi install git:github.com/ZioTino/pi-clipboard@v0.0.7
 ```
 
 Or from a local checkout while changing the extension:
