@@ -683,6 +683,10 @@ history permanently).
 
 ## Status
 
+0.0.18 is published. Documentation release: the README now only covers
+installing and using the extension; the investigations and internals stay in
+this file.
+
 0.0.17 is published. Packaging release: npm metadata for the Pi package gallery,
 CHANGELOG for update notes, CI, and npm trusted publishing. No behaviour change.
 

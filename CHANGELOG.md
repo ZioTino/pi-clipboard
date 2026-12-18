@@ -3,6 +3,13 @@
 Pi reads this file after a package update and shows entries newer than the last
 version it saw (see `pi.changelogPath`). Headings follow Pi's format.
 
+## [0.0.18] - 2026-12-18
+
+- README cleanup: removed the long WSL/pi-tui investigation, the viewer-copy
+  table, the edge-drawing section, the Win+V history explanation, the daemon
+  internals, the source layout, and stale test counts. The findings live in
+  AGENTS.md; the README is for installing and using the extension.
+
 ## [0.0.17] - 2026-12-18
 
 - Packaging only: npm metadata for the Pi package gallery, a changelog Pi can
