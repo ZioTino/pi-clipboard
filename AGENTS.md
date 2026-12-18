@@ -637,8 +637,11 @@ git push origin master && git push origin v0.0.N
 ```
 
 `git push` of the tag runs `.github/workflows/publish.yml`, which publishes to
-npm (needs the `NPM_TOKEN` repository secret; `prepublishOnly` runs typecheck and
-tests again). `pi install npm:pi-clipboard` then picks it up, and the
+npm through **trusted publishing** (OIDC, `id-token: write`; no token secret).
+Configure it on npmjs.com under the package's Settings -> Trusted publishing:
+user/org `ZioTino`, repository `pi-clipboard`, workflow `publish.yml`, and leave
+the environment name blank unless the workflow declares one. `prepublishOnly`
+runs typecheck and tests again. `pi install npm:pi-clipboard` then picks it up, and the
 `pi-package` keyword lists it at <https://pi.dev/packages>.
 
 **Publishing needs a credential with the right scope and bypass.** A granular
