@@ -80,13 +80,19 @@ test("without pictures the entry is its caption, with no image escape", () => {
   assert.doesNotMatch(rendered, /\x1b_G/);
 });
 
-test("with pictures the entry still draws the image in regular mode", () => {
+test("with pictures the entry draws the image under its caption, in a frame", () => {
   setCapabilities({ images: "kitty", trueColor: true, hyperlinks: true });
   const component = renderSentPreview(ENTRY, theme, { inline: true, frame: true });
   const rendered = (component?.render(60) ?? []).join("\n");
 
   assert.match(rendered, /\x1b_G/);
-  assert.doesNotMatch(rendered, /\[image · 10×20\]/);
+  assert.match(rendered, /\[image · 10×20\]/, "the caption stays above the picture");
+  assert.match(rendered, /╭/, "the entry is framed");
+});
+
+test("the entry has no second heading", () => {
+  const rendered = (renderSentPreview(ENTRY, theme, { inline: false })?.render(60) ?? []).join("\n");
+  assert.doesNotMatch(rendered, /Attached/);
 });
 
 // ── the extension wiring ───────────────────────────────────────────────────
@@ -153,6 +159,7 @@ test("the entry renderer draws no picture in fullscreen and one in regular mode"
   const inFullscreen = fullscreen.render(theme).join("\n");
   assert.doesNotMatch(inFullscreen, /\x1b_G/, "the alt-screen renderer cannot paint a transcript image");
   assert.match(inFullscreen, /\[image · 10×20\]/);
+  assert.doesNotMatch(inFullscreen, /[╭│─]/, "a single caption line gets no second box");
 
   const regular = await entryRenderer("regular");
   const inRegular = regular.render(theme).join("\n");

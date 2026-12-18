@@ -229,7 +229,10 @@ is fullscreen.
 
 **Consequence:** the transcript entry passes `inline: false` in fullscreen and
 shows its `[image · W×H]` caption instead; the pending preview keeps drawing.
-`/clipboard-doctor` reports the mode. Do not try to fix this by re-padding or
+`/clipboard-doctor` reports the mode. The entry is also appended **after** the
+user message, on `before_provider_request`, and carries no heading or frame in
+fullscreen, so the caption reads as part of the message. `turn_start` was
+measured to still be too early: the caption landed above the message there. Do not try to fix this by re-padding or
 re-emitting rows — the renderer replaces the whole placement.
 
 ### `xsel` has no `--target`
@@ -520,7 +523,7 @@ Kept because the same shape will recur.
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 145 tests, no PowerShell, no display needed
+npm test               # 148 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 
@@ -625,6 +628,10 @@ Author identity for this repo is set locally to
 history permanently).
 
 ## Status
+
+0.0.11 is published. The transcript attachment lands directly under the user's
+message on `before_provider_request`, has no duplicate `Attached N images`
+heading, and in fullscreen is an unframed caption line — one visual turn.
 
 0.0.10 is published. In fullscreen the pending preview's frame now closes
 around the picture (the alt-screen paints images after text, so the bars cannot

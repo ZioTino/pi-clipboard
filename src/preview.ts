@@ -270,19 +270,16 @@ export function renderSentPreview(
 ): Component | undefined {
   if (!data || !Array.isArray(data.images) || data.images.length === 0) return undefined;
 
+  // No heading and no leading spacer: the entry is appended directly under the
+  // user's message (see `index.ts`), so the first row it draws sits on the line
+  // after the message. "Attached 1 image" was a second title for something the
+  // caption already says.
   const container = new Container();
   const showPictures = options.inline && terminalSupportsImages();
-  container.addChild(
-    new Text(
-      theme.fg("muted", `Attached ${data.images.length === 1 ? "1 image" : `${data.images.length} images`}`),
-      0,
-      0,
-    ),
-  );
 
   for (const image of data.images) {
     const dimensions = image.width && image.height ? ` · ${image.width}×${image.height}` : "";
-    container.addChild(new Spacer(1));
+    container.addChild(new Text(theme.fg("dim", `[image${dimensions}]`), 0, 0));
     if (showPictures) {
       container.addChild(
         new Image(
@@ -292,8 +289,6 @@ export function renderSentPreview(
           { maxWidthCells: 48 },
         ),
       );
-    } else {
-      container.addChild(new Text(theme.fg("dim", `[image${dimensions}]`), 0, 0));
     }
   }
   return withEdge(container, theme, options.frame, options.closed);

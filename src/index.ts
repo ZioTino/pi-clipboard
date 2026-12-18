@@ -45,7 +45,7 @@ import {
 } from "./clipboard.ts";
 import { planBackends, type Environment } from "./environment.ts";
 import { createPasteQueue, removeMarkerFromText, type PasteQueue } from "./queue.ts";
-import type { RendererTheme } from "./preview.ts";
+import type { RendererTheme, SentPreviewData } from "./preview.ts";
 import {
   SENT_PREVIEW_ENTRY,
   createImagePreview,
@@ -103,6 +103,17 @@ interface SessionState {
   removeChangeListener: (() => void) | null;
   /** Marker text last seen in the draft, used to detect marker removal by hand. */
   lastDraft: string;
+  /**
+   * What the next transcript entries should show, recorded at submit.
+   *
+   * The entry is written on the next `before_provider_request`, not in the
+   * `input` hook: the input hook runs before pi appends the user's message, so
+   * an entry appended there sits *above* the message as a second block.
+   * `turn_start` is still too early (the message is added after it), but by the
+   * provider request the message is in the chat, so the attachment lands
+   * directly under it — and after it in the session file for a later resume.
+   */
+  pendingPreviews: SentPreviewData[];
   /**
    * The TUI the preview widget factory was last handed.
    *
@@ -188,6 +199,7 @@ async function performPaste(
 function closeSessionState(state: SessionState): void {
   state.queue.drop();
   state.lastDraft = "";
+  state.pendingPreviews = [];
   state.busy = false;
 }
 
@@ -690,11 +702,13 @@ async function attachImagesForSubmit(
   }
 
   // Record what was sent before clearing, so the transcript entry survives the
-  // submit even if a later step throws.
+  // submit even if a later step throws. It is appended on the first provider
+  // request (see `SessionState.pendingPreviews`), which is after pi added the
+  // user's message, so it lands under it.
   const settings = loadSettings();
   if (settings.preview) {
     try {
-      pi.appendEntry(SENT_PREVIEW_ENTRY, toSentPreviewData(matched));
+      state.pendingPreviews.push(toSentPreviewData(matched));
     } catch {
       // A failure to record the preview must never drop the attachment.
     }
@@ -866,6 +880,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
     removeTerminalListener: null,
     removeChangeListener: null,
     lastDraft: "",
+    pendingPreviews: [],
     lastTui: null,
   };
 
@@ -891,7 +906,9 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
   pi.registerEntryRenderer(SENT_PREVIEW_ENTRY, (entry, _options, theme) =>
     renderSentPreview(entry.data as ReturnType<typeof toSentPreviewData>, theme, {
       inline: loadSettings().inlinePreview && !isFullscreenMode(),
-      frame: loadSettings().frameImages,
+      // Fullscreen draws the attachment as a caption line directly under the
+      // message; an edge around a single dim line would make it a second block.
+      frame: loadSettings().frameImages && !isFullscreenMode(),
       closed: isFullscreenMode(),
     }),
   );
@@ -948,6 +965,24 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
     if (event.source === "extension") return { action: "continue" as const };
     if (state.queue.size === 0) return { action: "continue" as const };
     return attachImagesForSubmit(state, pi, event);
+  });
+
+  // The attachment recorded at submit becomes a transcript entry once the
+  // provider request is prepared, by which point pi has appended the user's
+  // message to the chat. The two hooks cannot be merged: the input transform
+  // runs before the message exists. `turn_start` was tried and is still too
+  // early; `before_provider_request` is the first point the message is there.
+  pi.on("before_provider_request", () => {
+    const pending = state.pendingPreviews;
+    if (pending.length === 0) return;
+    state.pendingPreviews = [];
+    for (const data of pending) {
+      try {
+        pi.appendEntry(SENT_PREVIEW_ENTRY, data);
+      } catch {
+        // The image is still attached to the message; only the preview is lost.
+      }
+    }
   });
 
   // A manual paste, for terminals that swallow ctrl+v (some multiplexers) and
