@@ -32,6 +32,7 @@ export interface RendererTheme {
 
 import { markerNumber } from "./queue.ts";
 import type { PendingImage } from "./types.ts";
+import { Framed, resolveFrameLook } from "./frame.ts";
 
 /** Custom entry type for the transcript preview. Namespaced to avoid collisions. */
 export const SENT_PREVIEW_ENTRY = "pi-clipboard/images";
@@ -107,6 +108,14 @@ export function imageSummaryLines(images: readonly PendingImage[], prefix = "Pas
 export interface PreviewOptions {
   /** Draw the picture. False renders the summary line only. */
   inline: boolean;
+  /**
+   * Put an edge around the whole preview (title, captions and picture).
+   *
+   * On by default; the shape and colour follow pi-tidy when it is configured
+   * (see `frame.ts`), and fall back to a rail in the theme's `border` colour.
+   * `false` is the plain, chrome-free widget that shipped before 0.0.6.
+   */
+  frame?: boolean;
   maxWidthCells?: number;
   title?: string;
   /**
@@ -190,7 +199,21 @@ export function createImagePreview(
       container.addChild(options.onRemove ? rightClickToRemove(picture, () => options.onRemove?.(image)) : picture);
     }
   }
-  return container;
+  return withEdge(container, theme, options.frame);
+}
+
+/**
+ * Wrap a rendered preview in the configured edge, or leave it bare.
+ *
+ * Resolved per component build rather than per frame: pi re-renders the widget
+ * often, and reading `settings.json` on every frame would be a file read per
+ * keystroke. A config change therefore lands on the next paste or removal,
+ * which is when the widget is rebuilt anyway.
+ */
+function withEdge(component: Component, theme: RendererTheme, enabled: boolean | undefined): Component {
+  if (enabled === false) return component;
+  const look = resolveFrameLook(theme);
+  return look ? new Framed(component, look) : component;
 }
 
 /**
@@ -232,7 +255,7 @@ function rightClickToRemove(component: Component, onRemove: () => void): Compone
 export function renderSentPreview(
   data: SentPreviewData | undefined,
   theme: RendererTheme,
-  options: { inline: boolean },
+  options: { inline: boolean; frame?: boolean },
 ): Component | undefined {
   if (!data || !Array.isArray(data.images) || data.images.length === 0) return undefined;
 
@@ -262,7 +285,7 @@ export function renderSentPreview(
       container.addChild(new Text(theme.fg("dim", `[image${dimensions}]`), 0, 0));
     }
   }
-  return container;
+  return withEdge(container, theme, options.frame);
 }
 
 /** Build the entry payload from queued images. */

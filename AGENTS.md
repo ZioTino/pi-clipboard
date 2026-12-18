@@ -157,6 +157,28 @@ touching the reader, confirm a selection owner exists; COSMIC's viewer has the
 same shape (`Ctrl+C` publishes nothing, `Ctrl+Shift+C` copies the path, the
 right-click action copies the pixels).
 
+### pi-tidy cannot style a third-party widget, so we follow its config
+
+pi-tidy's frames are prototype patches on pi's own component classes:
+`ToolExecutionComponent`, `UserMessageComponent`, `CustomMessageComponent`, the
+compaction/branch boxes, the chat container's `addChild`, and bash rows. Its
+public exports (`patchContainerBoxes`, `patchMessageBoxes`,
+`patchToolBoxFrames`, `stripBackgroundFills`) all target those classes; there is
+no `frameComponent(component)` and no registry a widget or an
+`registerEntryRenderer` entry could join. Measured against pi-tidy 0.14.2: a
+custom message drawn by another extension is framed (its renderer's rows go
+inside), but a *widget* and an *entry renderer* are invisible to it.
+
+**Consequence:** "style the preview from pi-tidy" cannot mean "let tidy draw it".
+`frame.ts` reads pi-tidy's `style` and `messageBorderColors.user` from pi's
+`settings.json` and draws the same rail/frame itself, falling back to a rail in
+`border` when tidy is absent or disabled. `theme.fg` throws on unknown tokens
+(hex included), so a hex colour from tidy's config is converted with pi-tui's
+`parseColor`/`foregroundAnsi`, and any bad value falls back to `border`. The
+`Framed` wrapper forwards mouse events with the content's own coordinates —
+right-click removal lives inside it, and a wrapper that swallowed the event
+would make the pictures unremovable.
+
 ### `xsel` has no `--target`
 
 `xsel --target image/png` prints its usage text and exits **0**. So `xsel` can
@@ -430,7 +452,7 @@ Kept because the same shape will recur.
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 120 tests, no PowerShell, no display needed
+npm test               # 134 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 

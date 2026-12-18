@@ -119,6 +119,15 @@ export interface ClipboardReadOptions {
    * clipboard.) Injecting the runner makes the routing the only variable.
    */
   run?: RunClipboardCommand;
+  /**
+   * Whether the native helper may be used. `false` in tests.
+   *
+   * The helper reads the real process environment and the real clipboard (pi
+   * exposes no seam), so a test that injects an environment to simulate a
+   * broken display would still be answered by whatever this machine happens to
+   * have copied. Turning it off makes "every backend failed" deterministic.
+   */
+  native?: boolean;
 }
 
 /** The shape of `runClipboardCommand`, for injection. */
@@ -258,6 +267,7 @@ async function readWithBackend(
     case "xsel":
       return readXsel(runner(options), environment, deadline);
     case "native":
+      if (options.native === false) throw new Unavailable("native clipboard helper disabled for this read");
       return readNative(environment, deadline);
   }
 }

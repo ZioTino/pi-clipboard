@@ -64,6 +64,15 @@ export interface ClipboardSettings {
   /** Claim ctrl+v from pi's own paste action. */
   claimPasteKey: boolean;
   /**
+   * Put an edge around the pasted-image preview and transcript entry.
+   *
+   * The shape and colour follow pi-tidy's `style` and
+   * `messageBorderColors.user` from pi's `settings.json`; without pi-tidy (or
+   * with it disabled) the fallback is a rail in the theme's `border` colour.
+   * `false` restores the plain chrome-free preview.
+   */
+  frameImages: boolean;
+  /**
    * Re-publish WSL clipboard changes so the Windows clipboard history records
    * them.
    *
@@ -94,6 +103,7 @@ const DEFAULTS: ClipboardSettings = {
   inlinePreview: true,
   history: true,
   claimPasteKey: true,
+  frameImages: true,
   mirrorClipboard: true,
 };
 

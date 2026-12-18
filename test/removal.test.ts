@@ -146,9 +146,10 @@ test("a right click on the caption removes that image, and only that image", () 
   assert.ok(preview);
   const lines = preview.render(60);
 
-  // Row 2 is the first caption; the first image's block starts after the title
-  // and a spacer.
-  const result = clickAt(preview, 2, lines.length) as { handled?: boolean } | undefined;
+  // The first caption's row, found from the render so the test does not care
+  // whether the preview is wrapped in an edge (which shifts every row by one).
+  const first = lines.findIndex((line) => line.includes(M1));
+  const result = clickAt(preview, first, lines.length) as { handled?: boolean } | undefined;
   assert.equal(result?.handled, true);
   assert.deepEqual(removed, [M1]);
 
@@ -252,11 +253,12 @@ test("the right-button press is claimed, so the renderer produces a click", () =
   });
   assert.ok(preview);
   const lines = preview.render(60);
+  const caption = lines.findIndex((line) => line.includes(M1));
   const event = (type: string) => ({
     type,
     button: "right",
     x: 1,
-    y: 2,
+    y: caption,
     screenX: 1,
     screenY: 2,
     width: 60,

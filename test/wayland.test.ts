@@ -115,7 +115,7 @@ test("a Wayland connection failure is reported, not mistaken for an empty clipbo
   };
 
   await assert.rejects(
-    readClipboard({ environment: linuxWayland, run }),
+    readClipboard({ environment: linuxWayland, run, native: false }),
     /Could not read the Wayland clipboard.*Failed to connect to a Wayland server/s,
   );
 });

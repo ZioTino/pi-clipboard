@@ -394,6 +394,7 @@ function refreshPreviewWidget(state: SessionState, ctx: ExtensionContext): void 
       return (
         createImagePreview(images, theme, {
           inline: settings.inlinePreview,
+          frame: settings.frameImages,
           maxWidthCells: 44,
           title: images.length === 1 ? "Image ready to send" : `${images.length} images ready to send`,
           removeHint: clickable
@@ -879,6 +880,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
   pi.registerEntryRenderer(SENT_PREVIEW_ENTRY, (entry, _options, theme) =>
     renderSentPreview(entry.data as ReturnType<typeof toSentPreviewData>, theme, {
       inline: loadSettings().inlinePreview,
+      frame: loadSettings().frameImages,
     }),
   );
 
@@ -1016,7 +1018,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         ctx.ui.notify(
           [
             `pi-clipboard: ${plan.description}`,
-            `attachImages=${current.attachImages} attachImagePaths=${current.attachImagePaths} preview=${current.preview} inlinePreview=${current.inlinePreview} history=${current.history} claimPasteKey=${current.claimPasteKey} mirrorClipboard=${current.mirrorClipboard}`,
+            `attachImages=${current.attachImages} attachImagePaths=${current.attachImagePaths} preview=${current.preview} inlinePreview=${current.inlinePreview} frameImages=${current.frameImages} history=${current.history} claimPasteKey=${current.claimPasteKey} mirrorClipboard=${current.mirrorClipboard}`,
             "Change with: /clipboard attachImages=false",
           ].join("\n"),
           "info",
@@ -1024,7 +1026,7 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
         return;
       }
       const [key, rawValue] = argument.split(/[= ]/, 2);
-      const known = ["attachImages", "attachImagePaths", "preview", "inlinePreview", "history", "claimPasteKey", "mirrorClipboard"] as const;
+      const known = ["attachImages", "attachImagePaths", "preview", "inlinePreview", "frameImages", "history", "claimPasteKey", "mirrorClipboard"] as const;
       if (!key || !known.includes(key as (typeof known)[number])) {
         ctx.ui.notify(`Unknown setting. Known: ${known.join(", ")}`, "warning");
         return;
