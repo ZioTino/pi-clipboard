@@ -170,8 +170,9 @@ custom message drawn by another extension is framed (its renderer's rows go
 inside), but a *widget* and an *entry renderer* are invisible to it.
 
 **Consequence:** "style the preview from pi-tidy" cannot mean "let tidy draw it".
-`frame.ts` reads pi-tidy's `style` and `messageBorderColors.user` from pi's
-`settings.json` and draws the same rail/frame itself, falling back to a rail in
+`frame.ts` reads pi-tidy's `userMessageStyle` (falling back to `style`) and
+`messageBorderColors.user` from pi's `settings.json` and draws the same
+rail/frame itself, falling back to a rail in
 `border` when tidy is absent or disabled. `theme.fg` throws on unknown tokens
 (hex included), so a hex colour from tidy's config is converted with pi-tui's
 `parseColor`/`foregroundAnsi`, and any bad value falls back to `border`. The
@@ -509,7 +510,7 @@ Kept because the same shape will recur.
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 142 tests, no PowerShell, no display needed
+npm test               # 143 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 

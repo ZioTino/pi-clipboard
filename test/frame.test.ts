@@ -63,6 +63,20 @@ test("tidy.style and messageBorderColors.user are followed", () => {
   assert.deepEqual(readTidyFrameConfig(path), { style: "frame", color: "accent" });
 });
 
+test("the user surface's own style wins, so only messages and images get frames", () => {
+  // pi-tidy's `style` governs tool boxes; `userMessageStyle` governs the user's
+  // messages. A pasted image belongs to the user's message, so it follows the
+  // latter — this is what lets tools stay rails while messages get frames.
+  const onlyUser = settingsFile({ style: "rail", userMessageStyle: "frame" });
+  assert.deepEqual(readTidyFrameConfig(onlyUser), { style: "frame", color: "border" });
+
+  const userRail = settingsFile({ style: "frame", userMessageStyle: "rail" });
+  assert.equal(readTidyFrameConfig(userRail).style, "rail");
+
+  const userOff = settingsFile({ userMessageStyle: "off" });
+  assert.equal(readTidyFrameConfig(userOff).style, "off");
+});
+
 test("the pre-rename toolbox key is followed too", () => {
   const path = settingsFile({ style: "frame" }, "toolbox");
   assert.equal(readTidyFrameConfig(path).style, "frame");

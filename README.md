@@ -194,7 +194,7 @@ The pending preview and the transcript entry are drawn as a box when `frameImage
 ──────────────────────────────────────────
 ```
 
-With `"tidy": { "style": "frame" }` in `~/.pi/agent/settings.json` the same box gets corners and side bars:
+With `"tidy": { "style": "frame" }` in `~/.pi/agent/settings.json` the same box gets corners and side bars. To frame only your own messages and pasted images while tool boxes keep rails, set `"tidy": { "style": "rail", "userMessageStyle": "frame" }`:
 
 ```
 ╭────────────────────────────────────────╮
@@ -204,7 +204,7 @@ With `"tidy": { "style": "frame" }` in `~/.pi/agent/settings.json` the same box 
 ╰────────────────────────────────────────╯
 ```
 
-The shape follows pi-tidy's `style` (`rail` or `frame`) and the colour follows `messageBorderColors.user` (the image belongs to your message, so the `custom` warning colour would be wrong). Without pi-tidy — or with `"tidy": { "enabled": false }` — the fallback is a rail in the theme's `border` colour. `frameImages=false` removes the edge entirely.
+The shape follows pi-tidy's **user surface** — `userMessageStyle`, falling back to the global `style` (`rail` or `frame`) — and the colour follows `messageBorderColors.user` (the image belongs to your message, so the `custom` warning colour would be wrong). Without pi-tidy — or with `"tidy": { "enabled": false }` — the fallback is a rail in the theme's `border` colour. `frameImages=false` removes the edge entirely.
 
 The rows a picture occupies are passed through to the terminal untouched: pi-tui counts an image's height by scanning forward while the rows under it are empty, so padding them (which the edge does to every text row) made the picture vanish on the next redraw. The side bars are therefore skipped on the picture's own rows — the image covers them anyway.
 

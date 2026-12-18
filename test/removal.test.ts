@@ -1,8 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { removeMarkerFromText } from "../src/queue.ts";
 import { isMarkerBeingEdited } from "../src/index.ts";
+
+// The preview's edge follows pi-tidy's settings read from pi's real
+// `settings.json`. Point the agent directory at an empty scratch directory:
+// otherwise a developer's own `"userMessageStyle": "frame"` moves the content
+// one cell right and these click coordinates land on the border instead.
+process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-clipboard-removal-"));
 
 /**
  * Removing an image is a two-sided edit: the queue forgets it and the draft

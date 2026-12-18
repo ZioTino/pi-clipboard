@@ -83,8 +83,13 @@ export function readTidyFrameConfig(settingsPath = join(agentDir(), "settings.js
   const tidy = isRecord(parsed.tidy) ? parsed.tidy : isRecord(parsed.toolbox) ? parsed.toolbox : null;
   if (!tidy) return { ...DEFAULT_TIDY };
   if (tidy.enabled === false) return { ...DEFAULT_TIDY, style: "off" };
-  // `rules` is what pi-tidy called a rail before 0.11; both are a rail here.
-  const style: FrameStyle = tidy.style === "frame" ? "frame" : "rail";
+  // The pasted image is part of the user's message, so it follows the user
+  // surface's own style when pi-tidy has one (`userMessageStyle`), not the
+  // global `style` that governs tool boxes. That is what lets a user frame
+  // their messages and pasted images while tools stay rails.
+  // `rules` is what pi-tidy called a rail before 0.11; `off` is pi's own look.
+  const surface = tidy.userMessageStyle ?? tidy.style;
+  const style: FrameStyle = surface === "frame" ? "frame" : surface === "off" ? "off" : "rail";
   const colors = isRecord(tidy.messageBorderColors) ? tidy.messageBorderColors : null;
   const user = colors?.user;
   const color = typeof user === "string" && user.trim() ? user.trim() : DEFAULT_TIDY.color;
