@@ -558,9 +558,13 @@ history permanently).
 
 ## Status
 
-0.0.5 is published. Since 0.0.4 it attaches a pasted path to an image file as
-the image (`attachImagePaths`), for viewers whose "copy" action copies the path
-rather than the pixels.
+0.0.6 is published. Since 0.0.5 the preview and transcript image get an edge
+that follows pi-tidy's `style` and `messageBorderColors.user` (rail by default,
+`border` colour without tidy), and `frameImages=false` turns it off.
+
+0.0.5 added `attachImagePaths`: a pasted path to an image file is attached as
+the image, for viewers whose "copy" action copies the path rather than the
+pixels.
 
 0.0.4 fixed native Wayland: the text branch now requests the MIME type the
 selection actually offered (a clipboard with only `text/plain;charset=utf-8`
