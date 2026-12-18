@@ -126,6 +126,30 @@ test("content wider than the inner width is clipped, not allowed to break the fr
   assert.equal(visibleWidth(lines[1] ?? ""), 8);
 });
 
+test("an image line and the blank rows under it pass through untouched", () => {
+  // pi-tui counts a kitty image's rows by walking forward while the following
+  // lines are empty. Padding them (what the frame does to every text row) made
+  // it think the image was one row tall, so the next redraw cleared it.
+  const kitty = "\x1b_Ga=T,f=100,C=1,c=2,r=3,i=7;QUJD\x1b\\";
+  const lines = new Framed(child(["caption", kitty, "", ""]), plain).render(10);
+
+  assert.equal(lines[1], " caption  ");
+  assert.equal(lines[2], kitty, "the escape sequence is not shifted or padded");
+  assert.equal(lines[3], "");
+  assert.equal(lines[4], "");
+  assert.equal(visibleWidth(lines[3] ?? ""), 0, "a placeholder row must stay empty");
+});
+
+test("an iTerm2 image line is not truncated, even though its payload counts as width", () => {
+  // iTerm2 carries the whole image in one OSC sequence; `visibleWidth` counts
+  // the base64 as text, so a frame that clips rows would drop the picture.
+  const payload = "A".repeat(400);
+  const iterm = `\x1b]1337;File=inline=1:${payload}\x07`;
+  const lines = new Framed(child([iterm]), { style: "frame", paint: (t) => t }).render(10);
+
+  assert.equal(lines[1], iterm);
+});
+
 test("a very narrow terminal leaves the content alone", () => {
   assert.deepEqual(new Framed(child(["hello"]), plain).render(4), ["hello"]);
 });

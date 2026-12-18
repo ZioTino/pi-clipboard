@@ -179,6 +179,26 @@ inside), but a *widget* and an *entry renderer* are invisible to it.
 right-click removal lives inside it, and a wrapper that swallowed the event
 would make the pictures unremovable.
 
+### A frame must leave an image's rows empty
+
+pi-tui works out how many rows a Kitty image covers by walking forward from the
+image line while the following lines are empty (`getKittyImageReservedRows` in
+`tui-main-screen.js`), and it deletes an image by id when a row inside that
+block changes. Padding those rows to the width — which a frame does to every
+text row — makes every placeholder row "visible", so the image counts as one
+row tall; the next redraw clears it, and a transcript entry shows
+`Attached 1 image` over twenty blank rows. Measured in WezTerm (kitty protocol)
+with a 515×424 PNG: the pending widget looked fine, the transcript entry was
+blank. iTerm2 is also affected differently: its whole image is one OSC sequence
+whose base64 `visibleWidth` counts as text, so a frame that clips over-wide rows
+drops the picture entirely.
+
+**Consequence:** `Framed` passes image lines through byte-for-byte and leaves
+the blank rows after them empty; side bars are skipped on those rows, because
+any visible cell there ends pi-tui's image block. Verified structurally: the
+rendered entry's image line starts with `\x1b_G` and the following rows have
+`visibleWidth` 0.
+
 ### `xsel` has no `--target`
 
 `xsel --target image/png` prints its usage text and exits **0**. So `xsel` can
@@ -448,11 +468,18 @@ Kept because the same shape will recur.
     *Lesson:* the user's intent can be lost even when the clipboard is read
     correctly; a path to an image file is worth one narrow conversion.
 
+20. **The frame made transcript images disappear.** Padding the image's
+    placeholder rows broke pi-tui's row counting, so the picture was cleared on
+    the next redraw and the entry showed blank rows. The pending widget looked
+    right, which is why the first test missed it. *Lesson:* a component that
+    contains an image must not touch the image's rows — they are protocol, not
+    padding.
+
 ## Working on it
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 134 tests, no PowerShell, no display needed
+npm test               # 136 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 

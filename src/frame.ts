@@ -136,6 +136,15 @@ function fit(line: string, width: number): string {
   return line + " ".repeat(width - visible);
 }
 
+/** The two inline-image sequences a terminal line can carry. */
+const KITTY_IMAGE = "\x1b_G";
+const ITERM2_IMAGE = "\x1b]1337;File=";
+
+/** Whether a line carries an image rather than text. */
+function isImageLine(line: string): boolean {
+  return line.includes(KITTY_IMAGE) || line.includes(ITERM2_IMAGE);
+}
+
 /**
  * A component wrapped in an edge.
  *
@@ -145,6 +154,17 @@ function fit(line: string, width: number): string {
  * are forwarded with the content's own coordinates, because the right-click
  * removal lives on the caption and the picture inside — a wrapper that swallowed
  * the event would make the images unremovable in fullscreen mode.
+ *
+ * **Rows that belong to an image are passed through untouched, and the blank
+ * rows under it stay empty.** pi-tui counts the rows a kitty image covers by
+ * walking forward while the following lines are empty
+ * (`getKittyImageReservedRows`); padding them to the width — which a frame
+ * otherwise does to every row — told it an image was one row tall, so the next
+ * redraw cleared it and the transcript showed `Attached 1 image` over twenty
+ * blank rows while the picture was gone. The picture draws over those rows
+ * anyway, so the missing side bars are not visible, and a frame must never
+ * truncate an image line either (iTerm2 images are one long OSC sequence, and
+ * `visibleWidth` counts the payload).
  */
 export class Framed implements Component {
   private readonly child: Component;
@@ -183,7 +203,24 @@ export class Framed implements Component {
     const inner = Math.max(1, width - pad * 2);
     const lines = this.child.render(inner);
     if (lines.length === 0) return [];
-    const rows = lines.map((line) => {
+
+    // Mark the rows an image owns: its own line, plus the blank rows directly
+    // after it. They go through byte-for-byte, because pi-tui's renderer uses
+    // their emptiness to work out the image's height and to crop it on scroll.
+    const imageRows = new Set<number>();
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+      if (!isImageLine(line)) continue;
+      imageRows.add(index);
+      for (let next = index + 1; next < lines.length; next += 1) {
+        const body = lines[next] ?? "";
+        if (body.trim() !== "") break;
+        imageRows.add(next);
+      }
+    }
+
+    const rows = lines.map((line, index) => {
+      if (imageRows.has(index)) return isImageLine(line) ? line : "";
       const body = ` ${fit(line, inner)} `;
       return style === "frame" ? `${paint("│")}${body}${paint("│")}` : body;
     });
