@@ -53,6 +53,7 @@ import {
   toSentPreviewData,
 } from "./preview.ts";
 import { PasteProgress, createPasteProgressWidget, terminalSupportsImages } from "./progress.ts";
+import { isFullscreenMode } from "./pi-mode.ts";
 import { loadSettings, updateSetting } from "./settings.ts";
 import { createWindowsBridge, type WindowsBridge } from "./windows-bridge.ts";
 import type { ClipboardPayload, HistoryEntry, PendingImage } from "./types.ts";
@@ -877,9 +878,15 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
 
   // Register the transcript renderer once, at factory time: it is a property of
   // the renderer registry, not of a session.
+  //
+  // In fullscreen the picture is deliberately not drawn: pi's alt-screen
+  // renderer deletes the image placement every frame and re-places it from a
+  // cache whose data it no longer has, so the entry would be blank rows (see
+  // `pi-mode.ts`). The caption still says which image and its dimensions; the
+  // pending preview, which is rebuilt for each paste, keeps drawing.
   pi.registerEntryRenderer(SENT_PREVIEW_ENTRY, (entry, _options, theme) =>
     renderSentPreview(entry.data as ReturnType<typeof toSentPreviewData>, theme, {
-      inline: loadSettings().inlinePreview,
+      inline: loadSettings().inlinePreview && !isFullscreenMode(),
       frame: loadSettings().frameImages,
     }),
   );
@@ -1062,6 +1069,13 @@ export default function piClipboard(pi: ExtensionAPI, options: ClipboardExtensio
       lines.push(`Backend order: ${plan.order.join(" → ")}`);
       lines.push(`Clipboard history: ${plan.history ? "available" : "not available"}`);
       lines.push(`Inline images: ${terminalSupportsImages() ? "yes" : "no (text previews)"}`);
+      if (isFullscreenMode()) {
+        // The pending preview still draws; only the transcript entry falls back,
+        // because pi's alt-screen renderer cannot keep a picture in scrollback.
+        lines.push("TUI mode: fullscreen (sent images are captioned, not drawn)");
+      } else {
+        lines.push("TUI mode: regular");
+      }
       lines.push(
         `Preview clicks: ${
           mouseIsAvailable(state.lastTui)

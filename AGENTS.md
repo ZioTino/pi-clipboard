@@ -199,6 +199,28 @@ any visible cell there ends pi-tui's image block. Verified structurally: the
 rendered entry's image line starts with `\x1b_G` and the following rows have
 `visibleWidth` 0.
 
+### A fullscreen transcript cannot keep a Kitty picture
+
+pi's default `tuiMode` is `fullscreen` (alternate screen). In that renderer a
+transcript image is transmitted once, then every frame deletes all placements
+(`ESC_Ga=d,d=a`) and re-places it with a placement-only command
+(`ESC_Ga=p,…`); on WezTerm the result is `Attached 1 image` over twenty blank
+rows. Measured in a captured pty with pi 1.10 and the same PNG: fullscreen has
+one transmission and a delete/re-place per frame; `--tui-mode regular` has one
+transmission and no deletes, and the picture renders. The pending preview
+survives in fullscreen because its widget component is rebuilt (fresh image id
+and a full transmission) for each paste.
+
+Extension code has no API for the renderer mode, and `process.argv`/settings are
+the only sources. `pi-mode.ts` mirrors pi's reading: `--tui-mode` wins over
+`tuiMode` in `settings.json`, project settings win over global, and the default
+is fullscreen.
+
+**Consequence:** the transcript entry passes `inline: false` in fullscreen and
+shows its `[image · W×H]` caption instead; the pending preview keeps drawing.
+`/clipboard-doctor` reports the mode. Do not try to fix this by re-padding or
+re-emitting rows — the renderer replaces the whole placement.
+
 ### `xsel` has no `--target`
 
 `xsel --target image/png` prints its usage text and exits **0**. So `xsel` can
@@ -475,11 +497,19 @@ Kept because the same shape will recur.
     contains an image must not touch the image's rows — they are protocol, not
     padding.
 
+21. **Fullscreen turned every transcript picture into blank rows.** The entry
+    was fine in regular mode; the alt-screen renderer's delete-and-re-place
+    cycle loses the image on WezTerm. Measured both modes in a captured pty
+    before blaming the component. *Lesson:* when "it does not render", test the
+    renderer's mode before the content — the same rows were correct.
+22. **A component cannot work around a renderer that owns the drawing.** The
+    fix is a text fallback chosen by mode, not another row hack.
+
 ## Working on it
 
 ```
 npm install            # dev deps (pi, pi-tui, typescript, @types/node)
-npm test               # 136 tests, no PowerShell, no display needed
+npm test               # 142 tests, no PowerShell, no display needed
 npx tsc --noEmit       # must stay clean; tsconfig is strict + noUncheckedIndexedAccess
 ```
 

@@ -210,6 +210,12 @@ The rows a picture occupies are passed through to the terminal untouched: pi-tui
 
 pi-tidy cannot draw these edges itself: it patches pi's own message and tool components and has no hook for a third-party widget or entry renderer. So pi-clipboard reads tidy's settings rather than asking tidy to style it; a config change lands on the next paste, when the preview is rebuilt.
 
+## Fullscreen mode
+
+pi's default `tuiMode` is `fullscreen` (the alternate screen). **In fullscreen a sent image is captioned, not drawn** — you get `[image · 1280×720]` in the transcript instead of a picture. This is a pi-tui limitation, not a setting: the fullscreen renderer deletes the image placement it just drew and re-places it from a cache whose data it no longer has, so the rows stay blank (measured on WezTerm; regular mode draws the same entry correctly). The **pending preview above the editor still shows the picture**, so you can check the paste before sending.
+
+To see sent images, switch the renderer: `/settings` → **TUI mode** → `regular` (or `"tuiMode": "regular"` in `~/.pi/agent/settings.json`, or `pi --tui-mode regular`). `/clipboard-doctor` prints the current mode.
+
 ## Commands
 
 | Command | What it does |
