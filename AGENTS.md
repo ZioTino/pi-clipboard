@@ -677,6 +677,9 @@ history permanently).
 
 ## Status
 
+0.0.17 is published. Packaging release: npm metadata for the Pi package gallery,
+CHANGELOG for update notes, CI, and npm trusted publishing. No behaviour change.
+
 0.0.16 is published. `/clipboard-doctor` prints the loaded extension version, so
 "did my `/reload` take effect?" is answerable instead of guessed.
 

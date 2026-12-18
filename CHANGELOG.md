@@ -3,6 +3,11 @@
 Pi reads this file after a package update and shows entries newer than the last
 version it saw (see `pi.changelogPath`). Headings follow Pi's format.
 
+## [0.0.17] - 2026-12-18
+
+- Packaging only: npm metadata for the Pi package gallery, a changelog Pi can
+  show after updates, CI, and npm trusted publishing. No behaviour change.
+
 ## [0.0.16] - 2026-12-18
 
 - `/clipboard-doctor` prints `pi-clipboard <version>` — the code that is
